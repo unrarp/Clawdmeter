@@ -12,7 +12,7 @@ Three reference ports today:
 - `boards/waveshare_amoled_18/` — Waveshare ESP32-S3-Touch-AMOLED-1.8 (SH8601, 368×448 portrait, FT3168 touch, XCA9554 IO expander). Build env: `waveshare_amoled_18`.
 - `boards/waveshare_amoled_216_c6/` — Waveshare ESP32-C6-Touch-AMOLED-2.16 (same display as 216, ESP32-C6 MCU). Build env: `waveshare_amoled_216_c6`.
 
-The device fetches usage **directly from each provider's API over TLS** (~60 s); a host **token broker** (`daemon/token_broker.py`) vends only credentials, on first boot and after a 401/403. This file is for future Claude Code sessions to bootstrap quickly — read it first.
+The device fetches usage **directly from each provider's API over TLS** (~60 s); a host **token broker** (`daemon/token_broker.py`) vends only credentials, on first boot and after a 401/403.
 
 ## Architecture
 
@@ -31,22 +31,10 @@ If `pio` isn't on PATH: try `~/.platformio/penv/bin/pio` (Linux/macOS pio instal
 
 Device path differs by OS: `/dev/cu.usbmodem*` on macOS, `/dev/ttyACM0` on Linux. Both expose the ESP32-S3 native USB-JTAG (no boot-mode dance needed).
 
-**Identifying which board is plugged in — you can't, from the USB bus alone.**
-The two ESP32-S3 boards (1.8 and 2.16) enumerate as the *same* native USB-JTAG
-device (`303a:1001`, "USB JTAG/serial debug unit") — VID/PID/product are
-identical, so nothing in the descriptor distinguishes them. (The C6 uses HWCDC,
-not native USB-OTG, so it may enumerate differently.) Three ways that *do* work:
-
-- **Serial boot banner** — a *running* device self-reports: `main.cpp` prints
-  `Dashboard ready (<board name>, <W>x<H>)` (e.g. `Waveshare AMOLED 1.8, 368x448`).
-  The peripheral init lines above it are board-specific too (`XCA9554`+`FT3168` ⇒
-  1.8; `CST9220` ⇒ 2.16). Caveat: this only tells you what's *already flashed*, so
-  it can't pick the env for a board's first flash.
-- **USB serial = chip MAC** — `udevadm info -q property -n /dev/ttyACM0 | grep
-  ID_USB_SERIAL_SHORT` returns the MAC, unique per unit. Stable across reflashes,
-  so a known MAC can be mapped to a board to flash without prompting.
-- Flashing the wrong env is **not** a safe probe — a mismatched display/touch
-  driver just fails to bring up the panel; identify first, don't guess-and-flash.
+**You can't tell the two ESP32-S3 boards apart from the USB bus** (identical
+`303a:1001` descriptors), and flashing the wrong env gives a dark screen with no
+error — identify before flashing, don't guess-and-flash. Identification methods
+(serial banner, chip-MAC mapping) are in [`.claude/rules/boards.md`](.claude/rules/boards.md).
 
 ## Lint / format
 
@@ -76,7 +64,7 @@ Configs live at repo root. (Dev tooling only — the broker host install is
   lines for xtensa-gcc-specific constructs are expected — the GCC build is the
   source of truth.
 
-**Enforcement (two layers, mirrors the sibling workspace projects):**
+**Enforcement (two layers):**
 
 - **Format on edit** — `.claude/hooks/format.sh` (a `PostToolUse` hook in
   `.claude/settings.json`) runs ruff / clang-format on each file right after it's
@@ -96,23 +84,20 @@ The boot screen is `SCREEN_SPLASH` and only advances on a physical button press,
 
 ## Critical gotchas
 
-1. **CO5300 cannot rotate.** Its MADCTL only supports axis flips, not column/row exchange. Rotation is done by **CPU pixel remapping inside `display_hal_draw_bitmap`** in `boards/waveshare_amoled_216/display.cpp`. We use **PARTIAL render mode with strip rotation** (small 480×40 strips, fast). On rotation change → AMOLED brightness flash → force redraw (handled inside `display_hal_tick`).
-2. **OPI PSRAM** required: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black.
-3. **pioarduino platform required.** GFX Library for Arduino needs Arduino Core 3.x (`esp32-hal-periman.h`), not the 2.x that standard `espressif32` ships. We pin `pioarduino/platform-espressif32` 55.03.38-1.
-4. **Fonts are pre-baked bitmaps — no runtime rasterizer.** Adding a size means generating a new `font_<face>_<size>.c` (`lv_font_conv`) and adding its `LV_FONT_DECLARE` to `firmware/src/fonts.h` (the single font inventory, included by `ui.cpp` + `splash.cpp`). `lv_font_conv` ≥1.5.3 `--format lvgl` output is already LVGL-9-compatible — **do not hand-patch it**, and don't "fix" new files to match the older hand-patched `font_*.c` style. See `.claude/rules/fonts.md`.
-5. **Touch reading is centralized inside each board's `touch.cpp`.** The HAL `touch_hal_read()` is called once per loop from `my_touch_cb`; the board's implementation owns its latched `touch_pressed/x/y` state. Don't call the underlying controller from anywhere else — CST9220's `getPoint()` etc. do a full I2C transaction and concurrent callers consume each other's data.
-6. **Even-aligned flush regions.** `display_hal_round_area` (called from `rounder_cb`) is what each board uses to enforce this. Required on CO5300, harmless on SH8601.
-7. **Touch axis swap/mirror is per-board.** The 2.16's CST9220 needs `setSwapXY(true)` + `setMirrorXY(true, false)` — applied inside `boards/waveshare_amoled_216/touch.cpp::touch_hal_init()`. New ports apply their own.
-8. **LVGL RGB565A8 is planar.** `w*h` RGB565 pixels followed by `w*h` alpha bytes; `data_size = w*h*3`, `stride = w*2`. Use `init_icon_dsc(dsc, w, h, data, LV_COLOR_FORMAT_RGB565A8)` for icons that overlap non-uniform backgrounds (e.g. battery over splash). Lucide source PNGs are black-on-transparent — converter must tint to white or icons render invisible. See `tools/png_to_lvgl.js`.
-9. **Per-board pre-init is `board_init()`.** Each board's `board_init.cpp` brings up `Wire` and any reset-gating IO expander BEFORE `display_hal_init()`. Skipping the IO expander release on AMOLED-1.8 leaves SH8601 + FT3168 in reset and they silently fail to probe.
-10. **No board-*identity* `#ifdef` in shared code.** Branch on capability, never on *which* board: use a `BoardCaps` field (runtime) or `#ifdef BOARD_HAS_*` (compile-time) — never `#ifdef BOARD_<name>`. Capability macros ARE allowed in shared code (`main.cpp`/`splash.cpp` gate large-buffer paths on `BOARD_HAS_PSRAM`); only board-identity branches are banned. See `docs/porting/capability-flags.md`.
+These are the always-relevant ones. **Board/display/touch HAL foot-guns** (CO5300
+rotation, even-aligned flush, touch centralization, axis swap, `board_init()` ordering)
+live in [`.claude/rules/boards.md`](.claude/rules/boards.md) — auto-loads when editing
+`firmware/src/boards/**` or `main.cpp` (the HAL call sites + boot `setup()` order).
+
+1. **OPI PSRAM** required: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black.
+2. **pioarduino platform required.** GFX Library for Arduino needs Arduino Core 3.x (`esp32-hal-periman.h`), not the 2.x that standard `espressif32` ships. We pin `pioarduino/platform-espressif32` 55.03.38-1.
+3. **Fonts are pre-baked bitmaps — no runtime rasterizer.** Adding a size means generating a new `font_<face>_<size>.c` and declaring it in `firmware/src/fonts.h`. See [`.claude/rules/fonts.md`](.claude/rules/fonts.md).
+4. **LVGL RGB565A8 is planar.** `w*h` RGB565 pixels followed by `w*h` alpha bytes; `data_size = w*h*3`, `stride = w*2`. Use `init_icon_dsc(dsc, w, h, data, LV_COLOR_FORMAT_RGB565A8)` for icons that overlap non-uniform backgrounds (e.g. battery over splash). Lucide source PNGs are black-on-transparent — the converter must tint to white or icons render invisible. See `tools/png_to_lvgl.js`.
+5. **No board-*identity* `#ifdef` in shared code.** Branch on capability, never on *which* board: use a `BoardCaps` field (runtime) or `#ifdef BOARD_HAS_*` (compile-time) — never `#ifdef BOARD_<name>`. See [`docs/porting/capability-flags.md`](docs/porting/capability-flags.md).
 
 ## Icons & splash regen (tooling-driven)
 
-Both are regenerated by scripts and documented in `tools/README.md` + the root README — don't hand-edit the generated output. Two foot-guns worth knowing here:
-
-- **Icons:** `tools/png_to_lvgl.js` → splice into `firmware/src/icons.h`, draw with `init_icon_dsc(..., LV_COLOR_FORMAT_RGB565A8)`. The RGB565A8 planar layout + white-tint requirement is gotcha #8. Only the 5 battery icons use RGB565A8; the rest are raw RGB565 baked over opaque panel zones.
-- **Splash:** `firmware/src/splash_animations.h` is a **gitignored build artifact** — auto-generated by `firmware/scripts/gen_splash.py` as a PlatformIO pre-build hook on every `pio run`. No manual step needed to build/flash (node not required). To regenerate the committed binary source data (`tools/svg_anim_data/manifest.json` + `clawd_*.bin`) run `tools/svg_pipeline/build.sh` (requires Node/Playwright for the capture stage, Python for the rest). Source SVGs vendored in `tools/svg_pipeline/svg/` (clawd-tank set, MIT). Each animation: 128×128, 24-color palette, ~20 frames. Config: `tools/svg_pipeline/animations.json` (active 12 animations). The `group` tier name (`"idle"`/`"normal"`/`"active"`/`"heavy"`, matching the usage-rate tiers in `usage_rate.cpp`) is the single source of truth for rate-bucket assignment — propagated through `manifest.json` into the generated header's `splash_anim_def_t.group` string and mapped to a rate-group index by `splash.cpp`'s `RATE_TIERS` table.
+Both are script-generated — don't hand-edit the output (`firmware/src/icons.h` packed arrays, `firmware/src/splash_animations.h`). Splash details live in [`.claude/rules/splash.md`](.claude/rules/splash.md); icon + asset-pipeline steps in `tools/README.md`. `splash_animations.h` is a gitignored build artifact, regenerated by the `pio run` pre-build hook — no manual step to build or flash.
 
 ## User profile / preferences
 
@@ -120,11 +105,6 @@ See `~/.claude/projects/.../memory/` files for persistent context (user is an em
 
 ## Daemon / host side
 
-The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS). It does **no polling and no field-mapping** — it only reads credentials from the host and serves them to the device on request. Endpoints: `GET /tokens` (requires `X-Broker-Key` header) returns `{"claude":{"token":...},"codex":{"token":...,"account_id":...}}` (`200`) when every provider has a usable token, or `409` when at least one needs re-auth (that provider's value is `{"needs_action":...}` while any still-usable provider keeps its token in the same response); `GET /healthz` for liveness. Claude token sourced from `CLAUDE_CODE_OAUTH_TOKEN` env or `~/.config/clawdmeter/claude_setup_token`; Codex from `~/.codex/auth.json`. Broker refuses to start without `CLAWDMETER_BROKER_KEY` set. `systemctl --user start clawdmeter-broker`. **All broker implementation rules — token sourcing, the `200`/`409` contract, and the presence/env-var foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md)** (auto-loads when editing `daemon/**`; read it manually if you touch the on-device provider fetchers in `net.cpp` or `data.h`). The device now handles provider field-mapping directly into `ProviderUsage`; see `.claude/rules/networking.md` for the on-device API contracts.
+The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS): it vends credentials only, no polling and no usage field-mapping. `systemctl --user start clawdmeter-broker`. **Broker rules — token sourcing, the `200`/`409` contract, and the operating foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md)** (auto-loads when editing `daemon/**`; read it manually too when touching the broker fetch in `net.cpp`, which consumes that contract). The device maps provider responses into `ProviderUsage` itself; on-device API contracts are in [`.claude/rules/networking.md`](.claude/rules/networking.md) (auto-loads on `net.cpp`).
 
 **WiFi / mDNS model:** The device is a WiFi STA; it resolves the broker host as `<hostname>.local` via mDNS (`WiFi.hostByName()`). No pairing, no MAC cache. WiFi creds + broker host/port + `BROKER_KEY` live in `firmware/src/net_config.h` (gitignored; see committed `net_config.example.h` template — real creds are never committed). No provider tokens in firmware. `daemon/install.sh` / `daemon/install-mac.sh` set up a venv (the broker is stdlib-only) and write the broker secret + Claude setup-token under `~/.config/clawdmeter/`.
-
-**Operating foot-guns:**
-
-- The unit's `ExecStart` points to the venv Python + `daemon/token_broker.py` absolute path — repoint it when switching between the worktree and the main checkout.
-- The broker is a long-running `while` loop: editing the script changes nothing until `systemctl --user restart` — the old logic stays resident.

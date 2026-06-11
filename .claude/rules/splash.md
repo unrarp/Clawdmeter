@@ -74,12 +74,3 @@ paths:
   stops reporting must age out to idle (`millis() - newest > 3×MIN_WINDOW` in `group_for`)
   or its ring freezes at the last tier. → see
   docs/decisions/2026-06-05-usage-rate-per-provider-tiering.md
-
-## Related decisions
-
-- `2026-06-03-splash-animations-build-artifact` — gitignored artifact, binary format,
-  pre-build hook.
-- `2026-06-05-usage-rate-per-provider-tiering` — per-provider rate rings, the
-  quantization/window-length bound, and why thresholds weren't lowered.
-- `2026-06-05-condition-driven-splash-animations` — name-keyed condition clips and the
-  exclusion points they need.

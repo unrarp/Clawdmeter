@@ -72,14 +72,12 @@ paths:
 
 ## Device-side provider usage mapping
 
-The device fetches usage **directly** from both providers (moved off the host at the
-2026-06-04 cutover). Each `fetch_*()` writes its mapped result straight into
-`s_usage[prov]` (a `ProviderUsage`); `publish_if_changed()` hands the array to `main.cpp`
-via `net_get_usage()` — no wire-JSON round-trip (`synthesize_payload`/`parse_json` were
-deleted in the provider-table refactor). Tradeoff: an upstream shape change now needs a
-reflash, not a daemon restart. Fetchers dispatch through `PROVIDERS[]` (broker key + fn
-pointer); `ui.cpp`/`main.cpp` loop over `PROVIDER_COUNT`, so adding a provider is a fetch
-fn + table rows (see `data.h`), not edits per call site.
+The device fetches usage **directly** from both providers. Each `fetch_*()` writes its
+mapped result straight into `s_usage[prov]` (a `ProviderUsage`); `publish_if_changed()`
+hands the array to `main.cpp` via `net_get_usage()` — no wire-JSON round-trip. Tradeoff:
+an upstream shape change needs a reflash, not a daemon restart. Fetchers dispatch through
+`PROVIDERS[]` (broker key + fn pointer); `ui.cpp`/`main.cpp` loop over `PROVIDER_COUNT`,
+so adding a provider is a fetch fn + table rows (see `data.h`), not edits per call site.
 
 - **Claude** (`fetch_claude`): `POST https://api.anthropic.com/v1/messages` (`max_tokens:1`
   Haiku, `anthropic-beta: oauth-2025-04-20`), then scrape **response headers**:
@@ -99,8 +97,3 @@ fn + table rows (see `data.h`), not edits per call site.
   `.claude/rules/daemon.md`), reached through the per-provider `s_cred[]` table.
   `ProviderUsage.present` is always `true` — a provider needing re-auth surfaces via the
   WiFi-page health verdict, not by blanking its panel.
-
-## Related decisions
-
-- `2026-06-03-wifi-http-transport-gotchas` — confirmed blocking/timeout constraints.
-- `2026-06-04-token-broker-self-sufficient` (plan) — device-direct usage + token broker.

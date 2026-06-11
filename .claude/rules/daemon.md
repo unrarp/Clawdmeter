@@ -9,9 +9,8 @@ The daemon is **`daemon/token_broker.py`** — a credential broker, **not** a us
 poller. No polling, no usage field-mapping, no OAuth refresh. The device fetches usage
 **directly** from the provider APIs and maps each response into a `ProviderUsage`
 on-device (see `.claude/rules/networking.md`); the broker only hands over fresh tokens
-when asked (first boot, or after a provider `401`). The old `claude_usage_daemon.py`
-poller + `/usage` endpoint were deleted at the cutover (see
-`docs/plans/2026-06-04-token-broker-self-sufficient.md`).
+when asked (first boot, or after a provider `401`/`403`). Design rationale:
+`docs/plans/2026-06-04-token-broker-self-sufficient.md`.
 
 - **Endpoints + status code = the device's whole decision tree.** `GET /tokens`
   (requires the `X-Broker-Key` header) answers in one round-trip:
@@ -19,8 +18,11 @@ poller + `/usage` endpoint were deleted at the cutover (see
     provider has a token that works *right now*.
   - `409` — at least one provider can't be supplied; its value is
     `{"needs_action":"<human string>"}` (no `token`), while usable siblings still carry
-    their token. The device caches the usable ones, marks the `409` provider
-    needs-action, and stops refetching it until the next successful `/tokens`.
+    their token. The device caches the usable ones and marks the `409` provider
+    needs-action, clearing its refetch flag — it won't poll the broker on that provider's
+    behalf again. Recovery needs a **manual refresh** (the button re-arms a needs-action
+    provider); it also recovers incidentally if a *sibling's* refetch triggers a `/tokens`
+    call, since each response re-applies every provider's object.
 
   `GET /healthz` → `200 {"ok":true}` (no auth). `expires_at` is deliberately omitted —
   the broker guarantees freshness before answering; the device's `401`-refetch is the
@@ -72,16 +74,6 @@ poller + `/usage` endpoint were deleted at the cutover (see
   echoes the secret and stores it in `~/.bash_history`. Use `read -r -s -p "prompt: "
   VAR; echo` (trailing `echo` adds the suppressed newline), then validate non-empty.
 
-- **On cutover/rename: run `git grep <old-name>` repo-wide before closing the task.** A
-  diff-scoped review (incl. /xverify) only flags changed lines — stale references in
-  *unchanged* files are invisible to it. At the Phase-4 cutover the README's install
-  commands still pointed at deleted BLE-era scripts; caught only by `git grep` at commit
-  time. Make repo-wide grep a mandatory last step for any rename or removal.
-
-## Related decisions
-
-- `2026-06-04-token-broker-self-sufficient` (plan) — device-direct + broker design.
-- `2026-06-04-plist-secret-injection` — why `sed` corrupts secrets, the python fix.
-- `2026-06-02-api-oauth-usage-rate-limit` — the 300s `/api/oauth/usage` constraint, now
-  moot for the device (it scrapes `/v1/messages` headers); still applies to anything
-  hitting `/api/oauth/usage`.
+- **After any rename or removal, run `git grep <old-name>` repo-wide before closing the
+  task.** Diff-scoped review (incl. /xverify) only flags changed lines; stale references
+  in *unchanged* files (install commands, READMEs) are invisible to it.

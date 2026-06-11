@@ -22,7 +22,3 @@ paths:
   1.8″ / 368×448 (~6 rows). Before adding a row, drop or merge one; prefer a compact
   label (`Claude: live`) over an appended qualifier (`Usage: live (claude)`, which
   clipped at 368px). Always screenshot before/after (`screenshot.sh`).
-
-## Related decisions
-
-- `2026-06-02-static-screen-cycle` — static cycle + "No account" vs dynamic hiding.
