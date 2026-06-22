@@ -40,10 +40,9 @@ Before applying a "looks neutral" commit, check it isn't BLE-infra in disguise: 
 gesture and collides with this fork's `power_hal_shutdown` on the same button. Prefer
 **additive** picks (new code path, default unchanged) over **non-additive** ones that
 replace working drivers — the latter (e.g. C6 `9375bd6`, SH8601→CO5300 + orientation
-flip) can dark-screen a board you can't easily verify (the C6 can't screenshot).
-
-Open item: `boards.md` (C6 = SH8601) and `AGENTS.md` (C6 = "same display as 216" =
-CO5300) disagree on the C6 panel; unresolved pending C6 hardware.
+flip) can dark-screen a board you can't easily verify (the C6 can't screenshot). The C6
+panel is **SH8601** — `boards/waveshare_amoled_216_c6/display.cpp` instantiates
+`Arduino_SH8601`; any upstream pick that flips it to CO5300 contradicts the hardware.
 
 ## Related
 - User-level memory `upstream-sync-strategy.md` mirrors this for cross-session recall.

@@ -408,7 +408,7 @@ static lv_obj_t* make_bar(lv_obj_t* parent, int x, int y, int w, int h) {
 }
 
 // Fill an LVGL image descriptor. RGB565 is 2 bytes/px; RGB565A8 appends a
-// w*h alpha plane (3 bytes/px total — see gotcha #8). stride is the RGB565
+// w*h alpha plane (3 bytes/px total). stride is the RGB565
 // row stride in both formats since the alpha plane is appended, not interleaved.
 // Contract: only RGB565 and RGB565A8 are supported — any other cf is treated
 // as 2 B/px and would produce a wrong data_size. All call sites pass one of

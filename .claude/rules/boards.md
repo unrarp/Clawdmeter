@@ -69,11 +69,17 @@ When editing a board's HAL or `main.cpp`'s `setup()` ordering:
 - Buttons: GPIO0 (refresh), GPIO18 (reserved/unused), AXP PKEY (PWR)
 
 ## AMOLED-1.8 (newer port)
-- Display: **SH8601** AMOLED via QSPI (CS=12, **SCLK=11** ← different!, SDIO0..3=4..7,
-  RST via XCA9554 EXIO1)
-- Touch: **FT3168** via I2C (SDA=15, SCL=14, INT=21, addr=0x38). Driven by a minimal
-  inline reader in this board's `touch.cpp` (FocalTech standard registers — avoids
-  vendoring the GPLv3 `Arduino_DriveBus`).
+- **Two shipping panel revisions, auto-detected at boot** (`board_rev.h`): original
+  **SH8601** display + **FT3168** touch (I2C 0x38), and a later **CO5300** display +
+  **CST816** touch (I2C 0x15). `board_init.cpp` probes the touch I2C address (CST816 @
+  0x15 answers ⇒ CO5300 rev) and `display.cpp`/`touch.cpp` select the driver off
+  `board_rev()`. The CO5300 needs a 16-px column offset (`CO5300_COL_OFFSET`) to center
+  the 368-wide image; the SH8601 needs none. Pins, PMU, IMU, and expander are identical
+  across revisions.
+- Display: QSPI (CS=12, **SCLK=11** ← different!, SDIO0..3=4..7, RST via XCA9554 EXIO1).
+- Touch: I2C (SDA=15, SCL=14, INT=21; addr 0x38 or 0x15 per revision). Driven by a minimal
+  inline reader in this board's `touch.cpp` (standard FocalTech / CST816 registers —
+  avoids vendoring the GPLv3 `Arduino_DriveBus`).
 - PMU: AXP2101 @ 0x34 (battery is an optional kit add-on; PMU + charging populated).
   IMU: QMI8658 @ 0x6B (init for I2C bus health; rotation disabled)
 - IO expander: **XCA9554 / PCA9554** @ 0x20 — gates LCD_RST, TP_RST, audio amp enable,

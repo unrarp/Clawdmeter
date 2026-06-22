@@ -8,9 +8,9 @@ never see board-specific code. See [`docs/porting/adding-a-board.md`](docs/porti
 
 Three reference ports today:
 
-- `boards/waveshare_amoled_216/` — original Waveshare ESP32-S3-Touch-AMOLED-2.16 (CO5300, 480×480 square, CST9220 touch, IMU rotation). Build env: `waveshare_amoled_216`.
-- `boards/waveshare_amoled_18/` — Waveshare ESP32-S3-Touch-AMOLED-1.8 (SH8601, 368×448 portrait, FT3168 touch, XCA9554 IO expander). Build env: `waveshare_amoled_18`.
-- `boards/waveshare_amoled_216_c6/` — Waveshare ESP32-C6-Touch-AMOLED-2.16 (same display as 216, ESP32-C6 MCU). Build env: `waveshare_amoled_216_c6`.
+- `boards/waveshare_amoled_216/` — original Waveshare ESP32-S3-Touch-AMOLED-2.16 (CO5300 display, 480×480 square, ESP32-S3, IMU auto-rotation). Build env: `waveshare_amoled_216`.
+- `boards/waveshare_amoled_18/` — Waveshare ESP32-S3-Touch-AMOLED-1.8 (368×448 portrait, ESP32-S3; two auto-detected panel revisions). Build env: `waveshare_amoled_18`.
+- `boards/waveshare_amoled_216_c6/` — Waveshare ESP32-C6-Touch-AMOLED-2.16 (SH8601 panel — *not* the 216's CO5300 — same 480×480 form factor, ESP32-C6 MCU). Build env: `waveshare_amoled_216_c6`.
 
 The device fetches usage **directly from each provider's API over TLS** (~60 s); a host **token broker** (`daemon/token_broker.py`) vends only credentials, on first boot and after a 401/403.
 
@@ -58,11 +58,10 @@ Configs live at repo root. (Dev tooling only — the broker host install is
   `pio run -d firmware -e waveshare_amoled_18 -t compiledb` writes
   `firmware/compile_commands.json` (gitignored). Then `.venv-dev/bin/clang-tidy
   -p firmware firmware/src/<file>.cpp`. Checks are scoped to high-signal
-  `bugprone-*`/`performance-*`/analyzer families; the broad stylistic `misc-*`/
-  `modernize-*` families are off by design (they don't fit embedded C-style code).
-  Note clang-tidy parses with the clang frontend, so a few `clang-diagnostic-error`
-  lines for xtensa-gcc-specific constructs are expected — the GCC build is the
-  source of truth.
+  `bugprone-*`/`performance-*`/analyzer families (stylistic `misc-*`/`modernize-*`
+  are off). clang-tidy parses with the clang frontend, so a few
+  `clang-diagnostic-error` lines for xtensa-gcc-specific constructs are expected —
+  the GCC build is the source of truth.
 
 **Enforcement (two layers):**
 
@@ -92,7 +91,7 @@ live in [`.claude/rules/boards.md`](.claude/rules/boards.md) — auto-loads when
 1. **OPI PSRAM** required: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black.
 2. **pioarduino platform required.** GFX Library for Arduino needs Arduino Core 3.x (`esp32-hal-periman.h`), not the 2.x that standard `espressif32` ships. We pin `pioarduino/platform-espressif32` 55.03.38-1.
 3. **Fonts are pre-baked bitmaps — no runtime rasterizer.** Adding a size means generating a new `font_<face>_<size>.c` and declaring it in `firmware/src/fonts.h`. See [`.claude/rules/fonts.md`](.claude/rules/fonts.md).
-4. **LVGL RGB565A8 is planar.** `w*h` RGB565 pixels followed by `w*h` alpha bytes; `data_size = w*h*3`, `stride = w*2`. Use `init_icon_dsc(dsc, w, h, data, LV_COLOR_FORMAT_RGB565A8)` for icons that overlap non-uniform backgrounds (e.g. battery over splash). Lucide source PNGs are black-on-transparent — the converter must tint to white or icons render invisible. See `tools/png_to_lvgl.js`.
+4. **Icons must be white-tinted; overlapping ones need RGB565A8 (planar).** Untinted black-on-transparent Lucide PNGs render invisible. Tint + pipeline rules: root README "Converting Lucide icons"; the planar layout + `init_icon_dsc` contract: `firmware/src/ui.cpp` (and `logos.h`).
 5. **No board-*identity* `#ifdef` in shared code.** Branch on capability, never on *which* board: use a `BoardCaps` field (runtime) or `#ifdef BOARD_HAS_*` (compile-time) — never `#ifdef BOARD_<name>`. See [`docs/porting/capability-flags.md`](docs/porting/capability-flags.md).
 
 ## Icons & splash regen (tooling-driven)

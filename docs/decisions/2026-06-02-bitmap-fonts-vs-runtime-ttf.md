@@ -34,8 +34,8 @@ a fixed set of sizes, paying flash for zero-cost glyphs is the right trade.
 
 ## Prevention
 - Adding a size = generate a new `.c` (`.claude/rules/fonts.md`), then update the
-  README regen loop and the CLAUDE.md font inventory — both drifted before (the
-  README loop was missing 36/16/14/12).
+  README regen loop and `firmware/src/fonts.h` (the `LV_FONT_DECLARE` inventory) —
+  both drifted before (the README loop was missing 36/16/14/12).
 
 ## Related
-- `.claude/rules/fonts.md`; CLAUDE.md "Critical gotchas" #4 (LVGL 9 font patching).
+- `.claude/rules/fonts.md` (LVGL-9 `lv_font_conv` output — don't hand-patch).
