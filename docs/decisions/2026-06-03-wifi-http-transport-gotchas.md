@@ -54,3 +54,6 @@ shows "Connecting…" until power-cycled. Fixed with a 15 s debounced `WiFi.begi
 ## Related
 - `.claude/rules/networking.md`; `docs/plans/2026-06-02-wifi-transport.md` (design +
   mDNS spike at `firmware/tools/mdns_spike/`).
+- `docs/decisions/2026-07-02-mdns-queryhost-not-hostbyname.md` — item 1's
+  `hostByName()` was later replaced by `MDNS.queryHost()`; the blocking/timeout
+  characteristics described here still apply, now against a shorter timeout.

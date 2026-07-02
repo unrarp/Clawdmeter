@@ -1,6 +1,7 @@
 #include "net.h"
 
 #include <ArduinoJson.h>
+#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -169,19 +170,46 @@ static void configure_tls(WiFiClientSecure& c) {
 // Token broker (plain HTTP on the trusted LAN)
 // ---------------------------------------------------------------------------
 
-// Resolve the broker host once and cache the IP. hostByName() blocks the loop
-// for the full DNS timeout (see .claude/rules/networking.md) — only ever called
+static bool broker_resolved(IPAddress ip) {
+    s_broker_ip = ip;
+    s_broker_resolved = true;
+    Serial.printf("[net] broker %s -> %s\n", DAEMON_HOST, ip.toString().c_str());
+    return true;
+}
+
+// Resolve the broker host once and cache the IP. Blocks the loop for the full
+// mDNS query timeout (see .claude/rules/networking.md) — only ever called
 // here, and only when a token (re)fetch is actually due, never per-tick.
+//
+// WiFi.hostByName() cannot be relied on for <hostname>.local — confirmed via
+// firmware/tools/mdns_spike on this network: hostByName() fails while
+// MDNS.queryHost() (the real ESP-IDF mdns component) succeeds. So query via
+// MDNS.queryHost() directly, falling back to a literal IP in DAEMON_HOST
+// unchanged (the documented escape hatch when mDNS is unusable at all).
 static bool resolve_broker(void) {
     if (s_broker_resolved) return true;
     IPAddress ip;
-    if (WiFi.hostByName(DAEMON_HOST, ip) == 1) {
-        s_broker_ip = ip;
-        s_broker_resolved = true;
-        Serial.printf("[net] broker %s -> %s\n", DAEMON_HOST, ip.toString().c_str());
-        return true;
-    }
-    Serial.printf("[net] broker resolve failed: %s\n", DAEMON_HOST);
+    if (ip.fromString(DAEMON_HOST)) return broker_resolved(ip);
+
+    // mDNS runs on the default STA/AP/ETH netifs for the life of the process
+    // (per <espressif__mdns/mdns.h>) — a WiFi drop/reconnect doesn't need a
+    // fresh begin(), so this is a once-per-boot latch, not reset on WiFi drop
+    // like s_broker_resolved is.
+    static bool s_mdns_started = false;
+    if (!s_mdns_started) s_mdns_started = MDNS.begin("clawdmeter");
+
+    // MDNS.queryHost() takes the bare hostname, without the ".local" suffix.
+    // Buffer covers a full DNS label (63 octets) + ".local" + NUL.
+    static const char kLocalSuffix[] = ".local";
+    char bare_host[63 + sizeof(kLocalSuffix)];
+    strlcpy(bare_host, DAEMON_HOST, sizeof(bare_host));
+    char* suffix = strstr(bare_host, kLocalSuffix);
+    if (suffix && suffix[sizeof(kLocalSuffix) - 1] == '\0') *suffix = '\0';
+    ip = MDNS.queryHost(bare_host);
+    if (ip != IPAddress()) return broker_resolved(ip);
+
+    Serial.printf("[net] broker resolve failed: %s (mdns %s)\n", DAEMON_HOST,
+                  s_mdns_started ? "query failed" : "did not start");
     return false;
 }
 

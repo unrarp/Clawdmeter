@@ -7,15 +7,10 @@ paths:
 
 # Networking rules
 
-- **`WiFi.hostByName()` blocks the Arduino loop for the full DNS timeout** (calls
-  `lwip_getaddrinfo` synchronously; ~10–15 s for a `.local` name that never responds,
-  freezing `lv_timer_handler()`). Only the **broker** host is resolved this way —
-  `resolve_broker()` is called only when a token fetch is due and caches the IP on
-  success in `s_broker_resolved` (cleared on WiFi drop) — so a *successful* resolve runs
-  once per association and a *failed* one retries only at the `FETCH_INTERVAL_MS` fetch
-  cadence, **never per-tick**. Provider APIs
-  (`api.anthropic.com`, `chatgpt.com`) are resolved by the TLS client. → see
-  `docs/decisions/2026-06-03-wifi-http-transport-gotchas.md`
+- **Resolve `.local` hostnames with `MDNS.queryHost()`, not `WiFi.hostByName()`** —
+  lwIP's built-in `.local`-in-DNS path can fail against real mDNS responders even with
+  `CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES=y` (seen: `resolve_broker()` in `net.cpp`).
+  → see `docs/decisions/2026-07-02-mdns-queryhost-not-hostbyname.md`
 
 - **`http.setConnectTimeout(N)` ≠ full request timeout** — it caps the TCP connect phase
   only; the response-read phase is `_tcpTimeout` (default 5000 ms), set by the separate
@@ -38,7 +33,7 @@ paths:
 
 - **Wall-clock time comes from NTP, kicked off on each WiFi association** via
   `configTzTime(NTP_TZ, NTP_SERVER)` on the connect transition (**non-blocking**, unlike
-  `hostByName()`). There is **no RTC**, and SNTP lands a few seconds *after* associating.
+  `resolve_broker()`'s `MDNS.queryHost()`). There is **no RTC**, and SNTP lands a few seconds *after* associating.
   So the WiFi page's "Updated: HH:MM" does **not** store an epoch at fetch time; it
   reconstructs the instant at render as `time(nullptr) - age_ms` (age from the monotonic
   `net_last_update_ms()`) — stable across repaints, self-heals once the clock syncs. The
