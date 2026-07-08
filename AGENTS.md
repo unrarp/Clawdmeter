@@ -29,12 +29,7 @@ pio run -d firmware -e waveshare_amoled_216 -t upload --upload-port /dev/ttyACM0
 
 If `pio` isn't on PATH: try `~/.platformio/penv/bin/pio` (Linux/macOS pio install) or `brew install platformio` on macOS.
 
-Device path differs by OS: `/dev/cu.usbmodem*` on macOS, `/dev/ttyACM0` on Linux. Both expose the ESP32-S3 native USB-JTAG (no boot-mode dance needed).
-
-**You can't tell the two ESP32-S3 boards apart from the USB bus** (identical
-`303a:1001` descriptors), and flashing the wrong env gives a dark screen with no
-error — identify before flashing, don't guess-and-flash. Identification methods
-(serial banner, chip-MAC mapping) are in [`.claude/rules/boards.md`](.claude/rules/boards.md).
+Device path differs by OS: `/dev/cu.usbmodem*` on macOS, `/dev/ttyACM0` on Linux. Both expose the ESP32-S3 native USB-JTAG (no boot-mode dance needed). Board identification and per-board flash traps live in [`.claude/rules/boards.md`](.claude/rules/boards.md); read it before flashing or changing board/HAL code.
 
 ## Lint / format
 
@@ -83,16 +78,10 @@ The boot screen is `SCREEN_SPLASH` and only advances on a physical button press,
 
 ## Critical gotchas
 
-These are the always-relevant ones. **Board/display/touch HAL foot-guns** (CO5300
-rotation, even-aligned flush, touch centralization, axis swap, `board_init()` ordering)
-live in [`.claude/rules/boards.md`](.claude/rules/boards.md) — auto-loads when editing
-`firmware/src/boards/**` or `main.cpp` (the HAL call sites + boot `setup()` order).
+These are the always-relevant setup constraints. Board/display/touch HAL traps live in [`.claude/rules/boards.md`](.claude/rules/boards.md); font generation traps live in [`.claude/rules/fonts.md`](.claude/rules/fonts.md); splash generation traps live in [`.claude/rules/splash.md`](.claude/rules/splash.md).
 
 1. **OPI PSRAM** required: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black.
 2. **pioarduino platform required.** GFX Library for Arduino needs Arduino Core 3.x (`esp32-hal-periman.h`), not the 2.x that standard `espressif32` ships. We pin `pioarduino/platform-espressif32` 55.03.38-1.
-3. **Fonts are pre-baked bitmaps — no runtime rasterizer.** Adding a size means generating a new `font_<face>_<size>.c` and declaring it in `firmware/src/fonts.h`. See [`.claude/rules/fonts.md`](.claude/rules/fonts.md).
-4. **Icons must be white-tinted; overlapping ones need RGB565A8 (planar).** Untinted black-on-transparent Lucide PNGs render invisible. Tint + pipeline rules: root README "Converting Lucide icons"; the planar layout + `init_icon_dsc` contract: `firmware/src/ui.cpp` (and `logos.h`).
-5. **No board-*identity* `#ifdef` in shared code.** Branch on capability, never on *which* board: use a `BoardCaps` field (runtime) or `#ifdef BOARD_HAS_*` (compile-time) — never `#ifdef BOARD_<name>`. See [`docs/porting/capability-flags.md`](docs/porting/capability-flags.md).
 
 ## Icons & splash regen (tooling-driven)
 
@@ -104,6 +93,6 @@ See `~/.claude/projects/.../memory/` files for persistent context (user is an em
 
 ## Daemon / host side
 
-The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS): it vends credentials only, no polling and no usage field-mapping. `systemctl --user start clawdmeter-broker`. **Broker rules — token sourcing, the `200`/`409` contract, and the operating foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md)** (auto-loads when editing `daemon/**`; read it manually too when touching the broker fetch in `net.cpp`, which consumes that contract). The device maps provider responses into `ProviderUsage` itself; on-device API contracts are in [`.claude/rules/networking.md`](.claude/rules/networking.md) (auto-loads on `net.cpp`).
+The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS): it vends credentials only, no polling and no usage field-mapping. `systemctl --user start clawdmeter-broker`. Broker rules — token sourcing, the `200`/`409` contract, and operating foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md) (auto-loads when editing `daemon/**`; read it manually too when touching the broker fetch in `net.cpp`). Device-side WiFi, mDNS, timeout, and provider API contracts live in [`.claude/rules/networking.md`](.claude/rules/networking.md) (auto-loads on `net.cpp`).
 
-**WiFi / mDNS model:** The device is a WiFi STA; it resolves the broker host as `<hostname>.local` via mDNS (`MDNS.queryHost()`, not `WiFi.hostByName()` — see `.claude/rules/networking.md`). No pairing, no MAC cache. WiFi creds + broker host/port + `BROKER_KEY` live in `firmware/src/net_config.h` (gitignored; see committed `net_config.example.h` template — real creds are never committed). No provider tokens in firmware. `daemon/install.sh` / `daemon/install-mac.sh` set up a venv (the broker is stdlib-only) and write the broker secret + Claude setup-token under `~/.config/clawdmeter/`.
+WiFi creds + broker host/port + `BROKER_KEY` live in `firmware/src/net_config.h` (gitignored; see committed `net_config.example.h` template — real creds are never committed). No provider tokens in firmware. `daemon/install.sh` / `daemon/install-mac.sh` set up a venv (the broker is stdlib-only) and write the broker secret + Claude setup-token under `~/.config/clawdmeter/`.
