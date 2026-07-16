@@ -88,7 +88,12 @@ for (const item of man.items) {
   await page.goto('file://' + item.html);
   await page.waitForTimeout(200);
   const box = page.locator('#box');
-  const start = item.start_ms || 0;  // offset into the CSS timeline (animations.json start_ms)
+  // Each bin captures only a fixed period_ms (T) slice of the clip's CSS
+  // timeline starting at `start`, not the whole animation — a key moment that
+  // lands outside this window never appears. Shift the window with
+  // animations.json's start_ms. WAAPI wraps per-iteration, so any offset (even
+  // beyond the clip's own duration) is valid.
+  const start = item.start_ms || 0;
   for (let i = 0; i < N; i++) {
     const tms = start + (i / N) * T;
     await page.evaluate((tms) => {

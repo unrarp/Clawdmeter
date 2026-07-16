@@ -61,6 +61,17 @@ rate-bucket assignment. It is propagated through `manifest.json` into the
 generated header's `splash_anim_def_t.group` string, which `splash.cpp` maps to a
 rate-group index via its `RATE_TIERS` table.
 
+## Tuning knobs
+
+Framing and timing are controlled per-clip via `animations.json`, implemented in:
+
+- `make_wrappers.py::inline_svg` — fixed-viewBox capture (never a per-frame bbox
+  crop; see `frames_to_data.py::on_panel`), `bbox_strip` (strip CSS classes from
+  the tight-viewBox probe only, via `strip_classes`), and `y_offset` (shifts the
+  viewBox origin `ny` to line a clip up on the shared ground line).
+- `capture_frames.mjs` — `start_ms` offsets where in the clip's CSS timeline the
+  fixed `period_ms` capture window begins.
+
 ## Dependencies
 
 **Python** (run `pip install pillow cairosvg`):

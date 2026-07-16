@@ -301,8 +301,12 @@ static void on_auth_reject(int prov, int code) {
     Serial.printf("[net] prov=%d auth %d — will refetch token\n", prov, code);
 }
 
-// Claude: POST a 1-token message and scrape the unified rate-limit headers.
-// utilization headers are a 0-1 fraction; -reset headers are absolute epochs.
+// Claude: POST a 1-token message (the setup-token is inference-scoped, so
+// /api/oauth/usage 403s — this is the only usable path) and scrape the
+// response headers: `-unified-5h-utilization`/`-7d-utilization` are a 0-1
+// fraction (x100 -> session_pct/weekly_pct); `-5h-reset`/`-7d-reset` are
+// absolute epoch seconds (epoch_to_mins -> *_reset_mins); `-status` != "allowed"
+// (or session_pct >= 100) -> status = "limited".
 static void fetch_claude(int prov) {
     ProviderUsage& u = s_usage[prov];
     WiFiClientSecure client;
@@ -360,7 +364,12 @@ static void fetch_claude(int prov) {
     http.end();
 }
 
-// Codex: GET the usage JSON and map the two windows.
+// Codex: GET the usage JSON and map the two windows: rate_limit.primary_window
+// -> 5h, secondary_window -> 7d. used_percent is already 0-100 (unlike
+// Claude's fraction headers); reset_after_seconds is relative (/60 -> minutes,
+// no epoch math, unlike Claude's absolute epoch resets). !allowed /
+// limit_reached / session_pct >= 100 -> status = "limited". A 200 without a
+// rate_limit object is a failure, not healthy-empty.
 static void fetch_codex(int prov) {
     ProviderUsage& u = s_usage[prov];
     WiFiClientSecure client;
@@ -462,8 +471,12 @@ void net_init(void) {
 
     WiFi.mode(WIFI_STA);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    // Deepest modem-sleep: pull-only device, no inbound traffic to wait on.
-    // See .claude/rules/networking.md.
+    // Deepest modem-sleep (not the Arduino default WIFI_PS_MIN_MODEM): this is a
+    // pull-only device with no inbound traffic to wait on, so skipping DTIM
+    // beacons saves battery. Set once here — don't drop this call. A
+    // button-forced net_request_refresh() still TXes immediately regardless of
+    // PS mode, so the deeper sleep only adds latency to inbound packets, of
+    // which there are none.
     WiFi.setSleep(WIFI_PS_MAX_MODEM);
     Serial.printf("[net] WiFi.begin(%s)\n", WIFI_SSID);
 }
@@ -497,7 +510,10 @@ void net_tick(void) {
         return;
     }
 
-    // Terminal WiFi states (bad SSID/password): re-kick begin() on a debounce.
+    // WL_CONNECT_FAILED/WL_NO_SSID_AVAIL are terminal — the stack stops retrying
+    // and status() sticks here until WiFi.begin() is called again. Re-kick it
+    // on a time-gated debounce, or the device shows "Connecting..." forever on
+    // bad credentials.
     if ((s_state == NET_CONNECTING || s_state == NET_DISCONNECTED) &&
         (wifi_status == WL_CONNECT_FAILED || wifi_status == WL_NO_SSID_AVAIL)) {
         static uint32_t s_last_retry_ms = 0;

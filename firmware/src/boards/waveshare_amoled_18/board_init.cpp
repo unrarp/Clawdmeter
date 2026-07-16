@@ -21,6 +21,9 @@ static bool i2c_present(uint8_t addr) {
 
 extern "C" void board_init(void) {
     Wire.begin(IIC_SDA, IIC_SCL);
+    // Must run before display_hal_init()'s gfx->begin() and touch_hal_init():
+    // the XCA9554 gates LCD_RST/TP_RST electrically, so both stay in reset
+    // and silently fail to probe until this releases them.
     io_expander_init();
     delay(10);  // let the touch controller exit reset before probing
 

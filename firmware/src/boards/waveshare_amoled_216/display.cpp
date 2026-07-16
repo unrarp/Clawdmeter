@@ -88,6 +88,9 @@ static void rotate_strip(const uint16_t* src, int32_t w, int32_t h, int32_t sx, 
     }
 }
 
+// CO5300's MADCTL only supports axis flips, not column/row exchange, so it
+// can't rotate in hardware — rotation is done here via CPU pixel remap
+// (rotate_strip) instead.
 void display_hal_draw_bitmap(int32_t x, int32_t y, int32_t w, int32_t h, const uint16_t* pixels) {
     if (!gfx) return;
     uint8_t r = imu_hal_rotation_quadrant();

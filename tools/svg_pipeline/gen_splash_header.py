@@ -110,6 +110,10 @@ def generate(in_dir, out_file):
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
 
+    # Read the manifest's palette_size (written by frames_to_data.py), not the
+    # PALETTE_SIZE constant — if animations.json's params.palette differs, using
+    # the constant writes wrong-sized palette arrays and a mismatched
+    # SPLASH_PALETTE_SIZE against the .bin indices, corrupting colors silently.
     palette_size = manifest.get("palette_size", PALETTE_SIZE)
     animations = manifest["animations"]
 

@@ -12,21 +12,10 @@ on-device (see `.claude/rules/networking.md`); the broker only hands over fresh 
 when asked (first boot, or after a provider `401`/`403`). Design rationale:
 `docs/plans/2026-06-04-token-broker-self-sufficient.md`.
 
-- **Endpoints + status code = the device's whole decision tree.** `GET /tokens`
-  (requires the `X-Broker-Key` header) answers in one round-trip:
-  - `200` `{"claude":{"token":...},"codex":{"token":...,"account_id":...}}` — every
-    provider has a token that works *right now*.
-  - `409` — at least one provider can't be supplied; its value is
-    `{"needs_action":"<human string>"}` (no `token`), while usable siblings still carry
-    their token. The device caches the usable ones and marks the `409` provider
-    needs-action, clearing its refetch flag — it won't poll the broker on that provider's
-    behalf again. Recovery needs a **manual refresh** (the button re-arms a needs-action
-    provider); it also recovers incidentally if a *sibling's* refetch triggers a `/tokens`
-    call, since each response re-applies every provider's object.
-
-  `GET /healthz` → `200 {"ok":true}` (no auth). `expires_at` is deliberately omitted —
-  the broker guarantees freshness before answering; the device's `401`-refetch is the
-  freshness mechanism.
+- **`GET /tokens` returns `200` only when every provider has a working token, else
+  `409` (usable providers still carry theirs; the rest carry `needs_action`) — this is
+  the device's whole decision tree.** Contract pinned by `daemon/test_token_broker.py`
+  (`test_both_usable_is_200`, `test_missing_claude_is_409_but_codex_token_present`, etc).
 
 - **The broker NEVER refreshes or mints tokens (locked constraint).** It only reads
   credentials already on the host (kept current by normal Claude Code / Codex CLI use)
@@ -44,18 +33,14 @@ when asked (first boot, or after a provider `401`/`403`). Design rationale:
     The access_token is a JWT (~10-day life); `jwt_exp()` decodes its `exp` locally and
     the broker serves it while >5 min from expiry (`CODEX_EXP_MARGIN`), else `409`.
 
-- **`CLAWDMETER_BROKER_KEY` is required — the broker refuses to start without it** (it
-  vends spendable credentials). As defense-in-depth, `_authorized()` independently
-  returns `False` when the key is unset (even if the startup guard were bypassed) and
-  otherwise compares with `hmac.compare_digest` against the `X-Broker-Key` header — no
-  allow-all path. Transport is plain HTTP on the trusted LAN: the shared secret stops
-  casual access but a LAN sniffer still sees tokens in transit (accepted; TLS-to-broker
-  is out of scope).
+- **`CLAWDMETER_BROKER_KEY` is required (never allow-all, `hmac.compare_digest` only).**
+  Contract pinned by `daemon/test_token_broker.py` (`test_tokens_no_key_forbidden`,
+  `test_tokens_wrong_key_forbidden`, `test_tokens_empty_key_forbidden`).
 
-- **Stdlib-only — no `httpx`/`asyncio`/subprocess.** `ThreadingHTTPServer`; the
-  SIGINT/SIGTERM handler runs `server.shutdown()` **off** the serving thread (inline
-  would deadlock) then `server_close()`. Binds `0.0.0.0:8080` (override
-  `CLAWDMETER_PORT`). Tests: `daemon/test_token_broker.py`.
+- **Stdlib-only — no `httpx`/`asyncio`/subprocess.** `ThreadingHTTPServer` +
+  `signal`/`threading` cover everything, including the shutdown deadlock caveat
+  (commented at the signal handler in `main()`, `token_broker.py`). Tests:
+  `daemon/test_token_broker.py`.
 
 - **Editing the script changes nothing until restart** — `systemctl --user restart
   clawdmeter-broker` (Linux) or reload the LaunchAgent (macOS), or the old logic stays
@@ -64,16 +49,12 @@ when asked (first boot, or after a provider `401`/`403`). Design rationale:
   Secrets under `~/.config/clawdmeter/` (`broker.env`, `claude_setup_token`), mode 600,
   never committed.
 
-- **Never inject a secret into a launchd plist with `sed`.** A `BROKER_KEY` containing
-  `&`, `|`, `\`, `<`, or `>` silently corrupts the plist. Use python with
-  `xml.sax.saxutils.escape`, passing the secret via env not shell interpolation; the
-  systemd/EnvironmentFile path (Linux) avoids this entirely. → see
-  `docs/decisions/2026-06-04-plist-secret-injection.md`
-
-- **Use `read -s` when prompting for secrets in install scripts.** Plain `read -r -p`
-  echoes the secret and stores it in `~/.bash_history`. Use `read -r -s -p "prompt: "
-  VAR; echo` (trailing `echo` adds the suppressed newline), then validate non-empty.
-
 - **After any rename or removal, run `git grep <old-name>` repo-wide before closing the
   task.** Diff-scoped review (incl. /xverify) only flags changed lines; stale references
   in *unchanged* files (install commands, READMEs) are invisible to it.
+
+## Related decisions
+
+- `2026-06-04-plist-secret-injection` — never inject a secret into a launchd plist with
+  `sed` (corruptible on `&`/`|`/`\`/`<`/`>`); inject via python `xml.sax.saxutils.escape`
+  instead (commented at `daemon/install-mac.sh`, ~line 78).

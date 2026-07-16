@@ -43,6 +43,10 @@ log = logging.getLogger("clawdmeter-broker")
 HTTP_HOST = "0.0.0.0"
 HTTP_PORT = int(os.environ.get("CLAWDMETER_PORT", "8080"))
 
+# Plain HTTP on the trusted LAN, no TLS: the shared secret stops casual access
+# but a LAN sniffer still sees tokens in transit. Accepted; TLS-to-broker is
+# out of scope.
+
 # Shared secret the device sends as X-Broker-Key. Required — the broker vends
 # spendable credentials, so it refuses to start without one.
 BROKER_KEY = os.environ.get("CLAWDMETER_BROKER_KEY")

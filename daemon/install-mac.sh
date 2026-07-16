@@ -41,6 +41,8 @@ if [ -f "$BROKER_ENV" ]; then
     log "broker.env already exists — reusing $BROKER_ENV"
     BROKER_KEY="$(grep -m1 '^CLAWDMETER_BROKER_KEY=' "$BROKER_ENV" | cut -d= -f2-)"
 else
+    # -s suppresses echo so the secret doesn't land in the terminal scrollback
+    # or shell history; the trailing `echo` restores the newline it swallows.
     read -r -s -p "[install] Enter broker shared secret (BROKER_KEY): " BROKER_KEY; echo
     printf 'CLAWDMETER_BROKER_KEY=%s\n' "$BROKER_KEY" > "$BROKER_ENV"
     chmod 600 "$BROKER_ENV"
@@ -52,6 +54,7 @@ CLAUDE_TOKEN_FILE="$CLAWDMETER_CFG/claude_setup_token"
 if [ -f "$CLAUDE_TOKEN_FILE" ]; then
     log "claude_setup_token already exists — reusing $CLAUDE_TOKEN_FILE"
 else
+    # -s: same rationale as BROKER_KEY above — don't echo or history a secret.
     read -r -s -p "[install] Paste your 'claude setup-token' value: " CLAUDE_TOKEN; echo
     [ -n "$CLAUDE_TOKEN" ] || { echo "[install] setup-token must not be empty." >&2; exit 1; }
     printf '%s\n' "$CLAUDE_TOKEN" > "$CLAUDE_TOKEN_FILE"

@@ -7,11 +7,6 @@ paths:
 
 # Networking rules
 
-- **Resolve `.local` hostnames with `MDNS.queryHost()`, not `WiFi.hostByName()`** —
-  lwIP's built-in `.local`-in-DNS path can fail against real mDNS responders even with
-  `CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES=y` (seen: `resolve_broker()` in `net.cpp`).
-  → see `docs/decisions/2026-07-02-mdns-queryhost-not-hostbyname.md`
-
 - **`http.setConnectTimeout(N)` ≠ full request timeout** — it caps the TCP connect phase
   only; the response-read phase is `_tcpTimeout` (default 5000 ms), set by the separate
   `http.setTimeout(N)`. A daemon that accepts then stalls before sending headers blocks
@@ -25,11 +20,6 @@ paths:
   `s_tok[prov] = TOK_MISSING` (so the rejected token isn't re-POSTed during the window).
   Clear `s_broker_resolved` and re-arm `s_broker_attempted` on WiFi drop/reconnect so
   the next association re-resolves and refetches.
-
-- **`WL_CONNECT_FAILED` and `WL_NO_SSID_AVAIL` are terminal** — the stack stops retrying
-  and `WiFi.status()` stays there until `WiFi.begin()` is called again. Handle both in
-  `net_tick()` with a time-gated retry (~15 s) or the device shows "Connecting…" forever
-  on bad credentials.
 
 - **Wall-clock time comes from NTP, kicked off on each WiFi association** via
   `configTzTime(NTP_TZ, NTP_SERVER)` on the connect transition (**non-blocking**, unlike
@@ -57,14 +47,6 @@ paths:
   row was dropped for the two provider rows; `net_get_rssi()` still exists as a
   diagnostic but isn't rendered.)
 
-- **WiFi runs in `WIFI_PS_MAX_MODEM` (deepest modem-sleep), set once in `net_init()`
-  after `WiFi.begin()`.** The device is pull-only (no inbound traffic to wait on), so the
-  radio skips most DTIM beacons to save battery — the largest single draw while
-  displaying. This is **not** the Arduino default (`WIFI_PS_MIN_MODEM`); don't drop the
-  `setSleep()` call. A button-forced `net_request_refresh()` still TXes immediately (TX
-  wakes the radio regardless of PS mode), so the deeper sleep only adds latency to
-  unsolicited inbound packets, of which there are none.
-
 ## Device-side provider usage mapping
 
 The device fetches usage **directly** from both providers. Each `fetch_*()` writes its
@@ -74,21 +56,17 @@ an upstream shape change needs a reflash, not a daemon restart. Fetchers dispatc
 `PROVIDERS[]` (broker key + fn pointer); `ui.cpp`/`main.cpp` loop over `PROVIDER_COUNT`,
 so adding a provider is a fetch fn + table rows (see `data.h`), not edits per call site.
 
-- **Claude** (`fetch_claude`): `POST https://api.anthropic.com/v1/messages` (`max_tokens:1`
-  Haiku, `anthropic-beta: oauth-2025-04-20`), then scrape **response headers**:
-  `anthropic-ratelimit-unified-5h-utilization`/`-7d-utilization` are a **0–1 fraction**
-  (×100 → `session_pct`/`weekly_pct`); `-5h-reset`/`-7d-reset` are **absolute epoch
-  seconds** (`epoch_to_mins`, clock-guarded → `*_reset_mins`); `-status` ≠ `allowed` (or
-  `session_pct ≥ 100`) → `status = "limited"`. The setup-token is inference-scoped so
-  `/api/oauth/usage` 403s — `/v1/messages` is the only usable path (generous limits; the
-  300s rule doesn't apply).
-- **Codex** (`fetch_codex`): `GET https://chatgpt.com/backend-api/wham/usage`
-  (`Authorization: Bearer <access_token>` + `ChatGPT-Account-Id: <account_id>`). JSON
-  `rate_limit.primary_window` → 5h, `secondary_window` → 7d; `used_percent` is **already
-  0–100**; `reset_after_seconds` is **relative** (÷60 → minutes, no epoch math);
-  `!allowed`/`limit_reached`/`session_pct ≥ 100` → `status = "limited"`. A `200` without
-  a `rate_limit` object is a failure, not healthy-empty.
+- **Claude** (`fetch_claude`): `POST https://api.anthropic.com/v1/messages`. **Codex**
+  (`fetch_codex`): `GET https://chatgpt.com/backend-api/wham/usage`. Field-scrape specifics
+  (header/JSON shapes, percent vs fraction, epoch vs relative reset) are commented at each
+  function in `net.cpp`.
 - **Tokens** come from the broker, cached in NVS by `token_store` (see
   `.claude/rules/daemon.md`), reached through the per-provider `s_cred[]` table.
   `ProviderUsage.present` is always `true` — a provider needing re-auth surfaces via the
   WiFi-page health verdict, not by blanking its panel.
+
+## Related decisions
+
+- `2026-06-03-wifi-http-transport-gotchas` — connect vs read timeout pairing.
+- `2026-07-02-mdns-queryhost-not-hostbyname` — `resolve_broker()` uses `MDNS.queryHost()`,
+  not `WiFi.hostByName()`, for `.local` resolution (commented at `net.cpp` `resolve_broker()`).

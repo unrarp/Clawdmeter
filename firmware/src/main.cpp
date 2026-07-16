@@ -143,6 +143,9 @@ void setup() {
     delay(300);
     Serial.println("{\"ready\":true}");
 
+    // Must precede display_hal_init(): board_init() releases any reset-gating
+    // IO expander (1.8) or pulses the LCD reset rail (C6's ALDO3) — reordering
+    // leaves the panel in reset and it silently fails to probe.
     board_init();
 
     display_hal_init();

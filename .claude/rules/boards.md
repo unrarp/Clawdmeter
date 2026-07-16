@@ -22,8 +22,8 @@ Per-board critical pins, I2C addresses, and bring-up order. Adding a board = new
 - Below, each board lists only its **deltas** from the above.
 
 ## Build env and flash — confirm the board before acting
-**Always pass `-e <env>` explicitly; never rely on the PlatformIO default** (which is
-`waveshare_amoled_216`). The user's current device is the **1.8″ board
+**Always pass `-e <env>` explicitly; there is no `default_envs` in platformio.ini**,
+so a bare `pio run` builds all three envs. The user's current device is the **1.8″ board
 (`waveshare_amoled_18`)**. Flashing the wrong env gives a **dark screen with no error**
 — the MCU runs and USB enumerates but the panel stays in reset. Identify before
 flashing; a mismatched driver failing to bring up the panel is not a safe probe.
@@ -37,23 +37,12 @@ works *before* a correct flash; the other two confirm what's *already running*:
   known MAC maps to a board. The only method usable to pick the env for a first flash.
 - **Serial boot banner** — a *running* device prints `Dashboard ready (<board name>, <W>x<H>)`
   (e.g. `Waveshare AMOLED 1.8, 368x448`); the peripheral init lines above are board-specific
-  too (`XCA9554`+`FT3168` ⇒ 1.8; `CST9220` ⇒ 2.16). Only reports what's *already flashed*.
+  too (`XCA9554 init OK` ⇒ 1.8). Only reports what's *already flashed*.
 - **Display dimensions** — `screenshot.sh` returns `480×480` for `_216`, `368×448` for `_18`.
   Also needs a correctly-flashed running device (and is unsupported on the PSRAM-less C6).
 
 ## HAL implementation foot-guns
 When editing a board's HAL or `main.cpp`'s `setup()` ordering:
-- **`board_init()` runs before `display_hal_init()`** — `setup()` calls `board_init()`
-  first so each board's `board_init.cpp` can bring up `Wire` and release any reset-gating
-  IO expander; reorder that and a board whose LCD/touch reset is expander-gated (the 1.8,
-  the C6's ALDO3 pulse) stays in reset and silently fails to probe. Don't reorder the
-  `board_init()` → `display_hal_init()` sequence in `main.cpp`.
-- **CO5300 (2.16) cannot rotate** — its MADCTL only does axis flips, not column/row
-  exchange. Rotation is **CPU pixel remap inside `display_hal_draw_bitmap`** (PARTIAL
-  render, 480×40 strips); a rotation change triggers an AMOLED brightness flash + forced
-  redraw in `display_hal_tick`. The strip-remap lives only in the 2.16's `display.cpp`.
-- **Even-aligned flush regions** — `display_hal_round_area` (from `rounder_cb`) enforces
-  this. Required on CO5300, harmless on SH8601.
 - **Touch reads are centralized in each board's `touch.cpp`** — `touch_hal_read()` runs
   once per loop from `my_touch_cb` and owns the latched `touch_pressed/x/y`. Never call the
   underlying controller (`getPoint()` etc.) elsewhere — it's a full I2C transaction and
@@ -83,9 +72,8 @@ When editing a board's HAL or `main.cpp`'s `setup()` ordering:
 - PMU: AXP2101 @ 0x34 (battery is an optional kit add-on; PMU + charging populated).
   IMU: QMI8658 @ 0x6B (init for I2C bus health; rotation disabled)
 - IO expander: **XCA9554 / PCA9554** @ 0x20 — gates LCD_RST, TP_RST, audio amp enable,
-  reads the PWR button. **`io_expander_init()` MUST run before `gfx->begin()` /
-  `touch_hal_init()`** or display/touch stay in reset and silently fail. PWR is on EXIO4,
-  active HIGH (polarity verified empirically, not from a schematic).
+  reads the PWR button. PWR is on EXIO4, active HIGH (polarity verified empirically, not
+  from a schematic).
 - Orientation: **fixed at 0°** via the HAL, **not** a board-identity `#ifdef`:
   `BOARD_HAS_ROTATION 0` and `imu_hal_rotation_quadrant()` returns 0; the strip-remap
   (`rotate_strip()`) lives only in the 2.16's `display.cpp`.
@@ -115,8 +103,5 @@ but a **single-core RISC-V ESP32-C6, no PSRAM, BLE 5.3 only**, and an **SH8601**
   `MALLOC_CAP_INTERNAL` and shrink LVGL buffers + splash canvas. `LV_USE_SNAPSHOT=0`
   and `screenshot` prints `SCREENSHOT_UNSUPPORTED` (a ~460 KB full-frame RGB565 buffer
   doesn't fit in C6 internal SRAM) — QA UI changes on the 2.16 or 1.8 instead.
-- **USB serial:** C6 has only USB-Serial-JTAG (HWCDC). Serial maps to HWCDCSerial **only**
-  with both `-DARDUINO_USB_CDC_ON_BOOT=1` and `-DARDUINO_USB_MODE=1`; `CDC_ON_BOOT`
-  alone selects TinyUSB (absent on C6) and breaks the build.
 - Flash: 16 MB part needed (`default_16MB.csv`) — firmware (~1.43 MB) overflows the
   default 1.25 MB app partition.
