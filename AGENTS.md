@@ -63,8 +63,9 @@ Configs live at repo root. (Dev tooling only — the broker host install is
 - **Format on edit** — `.claude/hooks/format.sh` (a `PostToolUse` hook in
   `.claude/settings.json`) runs ruff / clang-format on each file right after it's
   edited. Non-blocking. Both files are committed (un-ignored in `.gitignore`).
-- **Lint on commit** — `hooks/pre-commit` runs `make lint` (`ruff check` +
-  `ruff format --check` + `clang-format --dry-run -Werror`), a check-only gate that
+- **Lint + tests on commit** — `hooks/pre-commit` runs `make lint test`
+  (`ruff check` + `ruff format --check` + `clang-format --dry-run -Werror`, then
+  the stdlib unittest files), a check-only gate that
   blocks the commit on any violation. Activated by `make setup` (sets
   `core.hooksPath=hooks` — worktree-safe, no per-clone symlink). clang-tidy is
   deliberately NOT in the gate (needs the compile DB, too slow) — run it manually.

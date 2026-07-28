@@ -26,7 +26,7 @@ full merge pulls in code you'd only delete, with heavy `ui.cpp`/`main.cpp` confl
 against the diverged UI. Even neutral picks conflict in localized spots because the
 fork rewrote the board files; resolve by keeping the fork's structure and grafting in
 the upstream logic. New files from upstream (e.g. `board_rev.h`) must be
-`clang-format -i`'d before commit or the pre-commit `make lint` gate rejects them.
+`clang-format -i`'d before commit or the pre-commit `make lint test` gate rejects them.
 
 ## Alternatives considered
 - **Rebase `main` onto `upstream/main`** — rejected: `main` is published to `origin`,

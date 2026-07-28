@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-commit lint gate. Activated by `make setup` (git config core.hooksPath hooks).
+# Pre-commit lint+test gate. Activated by `make setup` (git config core.hooksPath hooks).
 set -e
 cd "$(git rev-parse --show-toplevel)"
-make lint
+make lint test
