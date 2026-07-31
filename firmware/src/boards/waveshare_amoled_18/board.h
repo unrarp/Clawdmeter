@@ -37,11 +37,18 @@
 #define AXP2101_ADDR 0x34
 
 // ---- IO expander (XCA9554/PCA9554 compatible) ----
-// Gates LCD_RST, TP_RST, audio amp enable, and reads the PWR button.
+// Gates LCD_RST and TP_RST, and reads the PWR button.
 #define XCA9554_ADDR    0x20
 #define IOX_PIN_TP_RST  0  // EXIO0 → touch reset (active LOW)
 #define IOX_PIN_LCD_RST 1  // EXIO1 → display reset (active LOW)
-#define IOX_PIN_PA_EN   2  // EXIO2 → audio amp enable
+// EXIO2 must stay HIGH. Waveshare's schematic labels it an amp enable, but
+// driving it low takes the FT3168 touch controller off the I2C bus until the
+// line is raised again — every transaction then fails with
+// ESP_ERR_INVALID_STATE, which looks like a driver wedge rather than an
+// unpowered chip. Amp enable on this board is GPIO 46; if audio is ever ported
+// here, drive that and leave EXIO2 alone. (Bisected upstream on real hardware:
+// HermannBjorgvin/Clawdmeter@debf6f5.)
+#define IOX_PIN_PA_EN   2
 #define IOX_PIN_PWR_BTN 4  // EXIO4 → PWR button input, active HIGH
 
 // ---- Buttons ----
