@@ -52,5 +52,5 @@ hangs).
   defeat auto-off.
 
 ## Related
-- CLAUDE.md (button descriptions); `.claude/rules/boards.md`;
-  `firmware/src/idle.cpp`, `hal/power_hal.h`, `boards/waveshare_amoled_18/power.cpp`.
+- `.claude/rules/boards.md` (button descriptions); `firmware/src/idle.cpp`,
+  `hal/power_hal.h`, `boards/waveshare_amoled_18/power.cpp`.

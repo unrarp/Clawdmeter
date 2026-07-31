@@ -10,9 +10,11 @@ gap in the HAL — open an issue.
 
 At minimum:
 
-- An **ESP32-S3** (other ESP32 family members may work; this is what the
-  upstream firmware is tested on). OPI PSRAM is **required** — partial
-  flush buffers and the splash canvas are allocated from PSRAM.
+- An **ESP32-S3** with OPI PSRAM, or a PSRAM-free part (the ESP32-C6
+  reference port). With PSRAM the partial flush buffers and the splash
+  canvas come from it; without, leave `BOARD_HAS_PSRAM` undefined and
+  shared code falls back to smaller internal-SRAM buffers (and disables
+  screenshot capture) — see [capability-flags.md](capability-flags.md).
 - A QSPI **AMOLED panel** with a driver supported by
   [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX)
   (CO5300, SH8601, NV3041A, etc.). Other interfaces aren't supported yet.
@@ -22,7 +24,8 @@ At minimum:
 
 Optional:
 
-- A second physical button (e.g. for HID Shift+Tab mode toggle).
+- A second physical button (present on the 2.16 ports; currently
+  reserved — shared code polls it only when `caps.button_count >= 2`).
 - An AXP2101 PMU for battery monitoring + a power button.
 - A QMI8658 (or compatible) IMU for automatic rotation.
 - An XCA9554 / PCA9554 IO expander if reset / enable lines are routed

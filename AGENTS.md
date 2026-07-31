@@ -53,8 +53,9 @@ Configs live at repo root. (Dev tooling only — the broker host install is
   `pio run -d firmware -e waveshare_amoled_18 -t compiledb` writes
   `firmware/compile_commands.json` (gitignored). Then `.venv-dev/bin/clang-tidy
   -p firmware firmware/src/<file>.cpp`. Checks are scoped to high-signal
-  `bugprone-*`/`performance-*`/analyzer families (stylistic `misc-*`/`modernize-*`
-  are off). clang-tidy parses with the clang frontend, so a few
+  `bugprone-*`/`performance-*`/`portability-*`/analyzer families (stylistic
+  `misc-*`/`modernize-*`/`readability-*` are off). clang-tidy parses with the
+  clang frontend, so a few
   `clang-diagnostic-error` lines for xtensa-gcc-specific constructs are expected —
   the GCC build is the source of truth.
 
@@ -81,16 +82,16 @@ The boot screen is `SCREEN_SPLASH` and only advances on a physical button press,
 
 These are the always-relevant setup constraints. Board/display/touch HAL traps live in [`.claude/rules/boards.md`](.claude/rules/boards.md); font generation traps live in [`.claude/rules/fonts.md`](.claude/rules/fonts.md); splash generation traps live in [`.claude/rules/splash.md`](.claude/rules/splash.md).
 
-1. **OPI PSRAM** required: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black.
+1. **OPI PSRAM** required on the S3 envs: `board_build.arduino.memory_type = qio_opi` in platformio.ini. Without this, `MALLOC_CAP_SPIRAM` returns NULL and the screen is black. The C6 env has no PSRAM at all and deliberately omits both that key and `-DBOARD_HAS_PSRAM` — see the no-PSRAM foot-guns in [`.claude/rules/boards.md`](.claude/rules/boards.md).
 2. **pioarduino platform required.** GFX Library for Arduino needs Arduino Core 3.x (`esp32-hal-periman.h`), not the 2.x that standard `espressif32` ships. We pin `pioarduino/platform-espressif32` 55.03.38-1.
 
 ## Icons & splash regen (tooling-driven)
 
 Both are script-generated — don't hand-edit the output (`firmware/src/icons.h` packed arrays, `firmware/src/splash_animations.h`). Icon + asset-pipeline steps in `tools/README.md`; the splash build-artifact rule lives in [`.claude/rules/splash.md`](.claude/rules/splash.md) (enforcement: `.clang-format-ignore` never formats either file, `.gitignore` never commits `splash_animations.h`).
 
-## User profile / preferences
+## Working style
 
-See `~/.claude/projects/.../memory/` files for persistent context (user is an embedded-beginner senior dev, brand-conscious, prefers iterative UI refinement, dislikes me authoring my own art when third-party assets are intended). Always read those memory files at session start.
+The maintainer is a senior dev but an embedded beginner: explain hardware-level reasoning, don't assume firmware fluency. Brand fidelity matters — never substitute your own art or type for the intended third-party assets; source the real thing or ask. UI work is iterative: land a small change, screenshot it (above), then refine.
 
 ## Daemon / host side
 

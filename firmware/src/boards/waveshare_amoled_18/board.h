@@ -45,7 +45,7 @@
 #define IOX_PIN_PWR_BTN 4  // EXIO4 → PWR button input, active HIGH
 
 // ---- Buttons ----
-#define BTN_BACK_GPIO 0  // BOOT — primary, Space (PTT)
+#define BTN_BACK_GPIO 0  // BOOT — primary, forces a usage refresh
 // PWR comes via XCA9554 EXIO4 (see power.cpp); there is no secondary button.
 
 // ---- Capability flags ----

@@ -18,7 +18,7 @@ Keep the two in sync. The pattern in `caps.cpp` does this for you:
 
 | Macro                          | Default | What it gates |
 |--------------------------------|---------|---------------|
-| `BOARD_HAS_SECONDARY_BUTTON`   | 0       | A second physical button (HID Shift+Tab on the reference ports). `caps.button_count = 1 + this`. UI uses `caps.button_count >= 2` to decide whether to poll/handle the secondary button — there is no `#ifdef` in shared code. |
+| `BOARD_HAS_SECONDARY_BUTTON`   | 0       | A second physical button (present but unbound on the 2.16 ports). `caps.button_count = 1 + this`. UI uses `caps.button_count >= 2` to decide whether to poll/handle the secondary button — there is no `#ifdef` in shared code. |
 | `BOARD_HAS_ROTATION`           | 0       | IMU-driven auto-rotation via CPU strip transformation in `display_hal_draw_bitmap`. When 0, `display_hal_tick` is a no-op and the rotation buffer in `display.cpp` doesn't get allocated. |
 | `BOARD_HAS_IMU`                | 0       | Whether the accelerometer is populated and initialized. Distinct from `BOARD_HAS_ROTATION` — the AMOLED-1.8 has the QMI8658 (so `HAS_IMU=1`) but the kit's enclosure mounts the panel at a fixed orientation, so rotation is off. |
 | `BOARD_HAS_BATTERY`            | 0       | Whether PMU battery measurement is meaningful on this board. UI hides the battery indicator when false. |
@@ -26,7 +26,7 @@ Keep the two in sync. The pattern in `caps.cpp` does this for you:
 
 ## Build-flag macros
 
-`BOARD_HAS_PSRAM` is set as a `-D` build flag in `platformio.ini` (not in `board.h`) on chips with external PSRAM wired up. Shared code (`main.cpp`, `splash.cpp`) and per-board display drivers use it to choose between `MALLOC_CAP_SPIRAM` (large buffers) and `MALLOC_CAP_INTERNAL` (small buffers, partial-render LVGL, splash canvas capped at ~80 KB, screenshot capture disabled). New ESP32-C6 / ESP32-C3 ports must leave this undefined.
+`BOARD_HAS_PSRAM` is set as a `-D` build flag in `platformio.ini` (not in `board.h`) on chips with external PSRAM wired up. Only shared code reads it — `main.cpp` and `splash.cpp` — to choose between `MALLOC_CAP_SPIRAM` and `MALLOC_CAP_INTERNAL`: without it the LVGL draw buffers shrink (40 → 20 lines), the splash canvas is capped at ~80 KB, and screenshot capture is disabled. LVGL renders in partial mode either way. Per-board display drivers don't test this flag. New ESP32-C6 / ESP32-C3 ports must leave it undefined.
 
 ## Future capabilities
 

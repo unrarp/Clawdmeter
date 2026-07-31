@@ -120,7 +120,7 @@ View logs: `journalctl --user -u clawdmeter-broker -f`
 2. The device fetches usage **directly from both provider APIs over TLS** — Claude via `POST https://api.anthropic.com/v1/messages` (max_tokens:1, scraping the `anthropic-ratelimit-unified-5h/7d-*` response headers) and Codex via `GET https://chatgpt.com/backend-api/wham/usage`, roughly every 60 seconds (one provider per tick, round-robin).
 3. The session/weekly percentages and reset times come from those API responses. Each provider is independent — if the broker can't supply one's token, that provider is flagged as needing re-auth on the WiFi page while the other keeps working.
 4. Each provider's `fetch_*()` maps its response straight into a `ProviderUsage` (no intermediate wire format); `net_get_usage()` hands the changed snapshot to the loop and the LVGL dashboard repaints.
-5. The firmware also tracks the rate of change of session % over a 5-minute window and picks splash animations from the matching mood group.
+5. The firmware also tracks each provider's rate of change of session % over a ~9-minute window and picks splash animations from the matching mood group (the fastest-climbing provider wins).
 
 ## Physical buttons
 
@@ -237,7 +237,7 @@ To regenerate:
 
 ```bash
 tools/svg_pipeline/build.sh
-pio run -d firmware -t upload
+pio run -d firmware -e waveshare_amoled_18 -t upload   # or your board's env
 ```
 
 Dependencies: Python `pillow` + `cairosvg`; Node `playwright` + Chromium.

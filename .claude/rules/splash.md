@@ -33,7 +33,8 @@ paths:
   returns the max tier across them (`usage_rate.cpp`). Collapsing to `max(session_pct)`
   then tracking that one number's rate lets a flat-but-high provider (Codex idle at 55%)
   mask a climbing one (Claude) → splash stuck on idle. Two more load-bearing constraints:
-  (1) the upstream 5h-utilization header is **whole-percent quantized**, so the window
+  (1) `session_pct` reaches the ring **whole-percent quantized** (`fetch_claude` rounds
+  the 2-decimal 5h-utilization fraction ×100), so the window
   (`RING_SIZE`×~60s ≈ 9 min) must stay ≤~10 min — a single 1% crossing must clear Normal
   (1%÷9min ≈ 0.11); **widen the window, don't lower thresholds**. (2) A provider that
   stops reporting must age out to idle (`millis() - newest > 3×MIN_WINDOW` in `group_for`)

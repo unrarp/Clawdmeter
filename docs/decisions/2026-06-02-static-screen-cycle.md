@@ -14,7 +14,7 @@ dynamic hiding gated on presence flags.
 
 ## Decision
 Static screens: `Claude → Codex → WiFi` (forward, repeating), Splash toggled in/out
-separately via `ui_toggle_splash()`. An absent provider renders a "No account"
+separately by a screen tap (`global_click_cb` in `ui.cpp`). An absent provider renders a "No account"
 panel; the cycle never changes. `ui_update_provider` handles all four states via a
 flat if/return chain keyed on `ProviderUsage.present`.
 

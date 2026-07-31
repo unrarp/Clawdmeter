@@ -57,4 +57,4 @@ when asked (first boot, or after a provider `401`/`403`). Design rationale:
 
 - `2026-06-04-plist-secret-injection` — never inject a secret into a launchd plist with
   `sed` (corruptible on `&`/`|`/`\`/`<`/`>`); inject via python `xml.sax.saxutils.escape`
-  instead (commented at `daemon/install-mac.sh`, ~line 78).
+  instead (commented at the plist-rendering block in `daemon/install-mac.sh`).

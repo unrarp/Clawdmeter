@@ -89,8 +89,7 @@ but a **single-core RISC-V ESP32-C6, no PSRAM, BLE 5.3 only**, and an **SH8601**
   AXP2101 `ALDO3` rail, not a MCU GPIO** — `board_init.cpp` pulses ALDO3
   HIGH→LOW→HIGH (100 ms holds) *before* `display_hal_init()`. **Required:** skip it and
   the SH8601 stays indeterminate (black screen) even though QSPI init + brightness
-  writes succeed. (`board.h`'s "internal power-on reset" comment is misleading — the
-  ALDO3 pulse is what resets the panel.)
+  writes succeed.
 - Touch: **CST9217** via I2C (SDA=8, SCL=7, INT=5, RST=11, addr=0x5A). Register-compatible
   with the 2.16's CST9220 — same SensorLib `CST92xx` driver.
 - PMU: AXP2101 @ 0x34. IMU: QMI8658 @ 0x6B (init for bus health; rotation off).
@@ -99,9 +98,8 @@ but a **single-core RISC-V ESP32-C6, no PSRAM, BLE 5.3 only**, and an **SH8601**
 - Orientation: fixed — `BOARD_HAS_ROTATION 0` (no PSRAM headroom for the strip).
 - Buttons: GPIO9 (refresh), AXP2101 PKEY (PWR, in `power.cpp`), GPIO10 (KEY → secondary,
   reserved; GPIO undocumented by Waveshare, found empirically).
-- **No-PSRAM foot-guns:** no `-DBOARD_HAS_PSRAM`; shared code gates on it to use
-  `MALLOC_CAP_INTERNAL` and shrink LVGL buffers + splash canvas. `LV_USE_SNAPSHOT=0`
-  and `screenshot` prints `SCREENSHOT_UNSUPPORTED` (a ~460 KB full-frame RGB565 buffer
-  doesn't fit in C6 internal SRAM) — QA UI changes on the 2.16 or 1.8 instead.
-- Flash: 16 MB part needed (`default_16MB.csv`) — firmware (~1.43 MB) overflows the
-  default 1.25 MB app partition.
+- **No-PSRAM foot-guns:** no `-DBOARD_HAS_PSRAM` (and no `memory_type = qio_opi`);
+  shared code gates on it to use `MALLOC_CAP_INTERNAL` and shrink LVGL buffers +
+  splash canvas. `LV_USE_SNAPSHOT=0` and `screenshot` prints `SCREENSHOT_UNSUPPORTED`
+  (a ~460 KB full-frame RGB565 buffer doesn't fit in C6 internal SRAM) — QA UI changes
+  on the 2.16 or 1.8 instead.

@@ -12,7 +12,7 @@ crashes.
 Runtime description of the board. Provided by your `caps.cpp` as a
 single `const BoardCaps` instance returned from `board_caps()`. The UI
 queries this at startup and gates optional features (battery indicator,
-secondary-button HID mapping) by what's true here. Keep the struct in
+secondary-button polling) by what's true here. Keep the struct in
 sync with the compile-time `BOARD_HAS_*` flags in `board.h`.
 
 ## `display_hal.h`
@@ -35,7 +35,8 @@ sync with the compile-time `BOARD_HAS_*` flags in `board.h`.
 | `touch_hal_read`  | Return the latest sample. **Hard requirement: complete in well under 5 ms** — LVGL polls this every screen refresh and any I2C burst longer than a screen tick will visibly stutter. |
 
 Avoid GPL-licensed drivers — vendor a minimal reader instead. The
-existing AMOLED-1.8 port has a ~40-line FT3168 reader you can model on.
+AMOLED-1.8 port's `touch.cpp` is a compact inline I2C reader (FT3168 /
+CST816, selected by board revision) you can model on.
 
 ## `input_hal.h`
 
@@ -81,6 +82,8 @@ A new screen size lands on the closer breakpoint and renders correctly
 without pixel-perfect alignment. If you want polish, add another branch
 to `compute_layout()` (please open a PR — others with that size benefit).
 
-The splash screen is fully responsive — `CELL` is computed as
-`min(width, height) / 20` so the 20×20 pixel-art creature fills the
-smaller display dimension and centers in the larger one.
+The splash screen is fully responsive — `splash_init()` sizes a square
+canvas to `min(width, height)`, and `render_frame()` picks the largest
+integer cell that fits the animation's own grid (128×128 in the
+clawd-tank set) and centers it. On boards without `BOARD_HAS_PSRAM` the
+canvas is capped so its buffer stays under ~80 KB.

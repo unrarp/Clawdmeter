@@ -33,8 +33,8 @@
 #define AXP2101_ADDR 0x34
 
 // ---- Buttons ----
-#define BTN_BACK_GPIO 0   // BOOT — primary, Space (PTT)
-#define BTN_FWD_GPIO  18  // secondary, Shift+Tab (mode toggle)
+#define BTN_BACK_GPIO 0   // BOOT — primary, forces a usage refresh
+#define BTN_FWD_GPIO  18  // secondary — reserved/unbound (was BLE HID Shift+Tab)
 
 // ---- Capability flags (compile-time; redundant with BoardCaps but lets
 // the linker dead-strip whole functions on boards that don't need them) ----

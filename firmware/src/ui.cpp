@@ -760,7 +760,7 @@ void ui_show_screen(screen_t screen) {
 
 void ui_cycle_screen(void) {
     // Cycle provider0 → … → providerN-1 → WiFi → provider0 (Splash is outside
-    // the cycle; the PWR button toggles it separately).
+    // the cycle; a screen tap toggles it — see global_click_cb).
     screen_t next;
     if (is_provider_screen(current_screen)) {
         int p = provider_of(current_screen);

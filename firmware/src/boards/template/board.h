@@ -36,7 +36,7 @@
 #define AXP2101_ADDR 0x34
 
 // ---- Buttons ----
-#define BTN_BACK_GPIO 0  // BOOT — primary, Space (PTT)
+#define BTN_BACK_GPIO 0  // BOOT — primary, forces a usage refresh
 // If your board has a second physical button, set its GPIO and bump
 // BOARD_HAS_SECONDARY_BUTTON to 1 below.
 

@@ -74,7 +74,7 @@ clawdmeter/
 ├── daemon/                 # host token broker (stdlib-only) + install scripts
 ├── tools/                  # asset pipelines: svg_pipeline/ (splash) · png_to_lvgl.js (icons)
 ├── docs/                   # ARCHITECTURE.md · decisions/ (ADRs) · porting/ · plans/
-└── .claude/rules/          # path-scoped rules: boards · daemon · networking · fonts · ui
+└── .claude/rules/          # path-scoped rules: boards · daemon · networking · fonts · splash · ui
 ```
 
 Module responsibilities live in the headers themselves. The two things you extend

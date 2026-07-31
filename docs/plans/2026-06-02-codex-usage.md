@@ -1,9 +1,20 @@
 ---
 date: 2026-06-02
 module: daemon, firmware
-status: in progress
+status: shipped (transport superseded)
 tags: [codex, openai, usage, wham-usage, ble-wire, ui, animations]
 ---
+
+> **Shipped, but the transport described here is gone (2026-06-04).** Codex is a
+> live second provider (`PROV_CODEX`), so the goal below is done — but every
+> BLE/wire-format section (§C onward) describes the daemon-polling architecture
+> that [`2026-06-02-wifi-transport.md`](2026-06-02-wifi-transport.md) and
+> [`2026-06-04-token-broker-self-sufficient.md`](2026-06-04-token-broker-self-sufficient.md)
+> replaced: there is no BLE, no wire JSON, and no daemon-side field mapping. The
+> device fetches `wham/usage` directly over TLS and maps it on-device. The
+> single-account "dynamic page hiding" design was also rejected in favour of a
+> static screen cycle (`docs/decisions/2026-06-02-static-screen-cycle.md`). Read
+> for the verified Codex API findings; take nothing else as current.
 
 # Plan: add Codex (ChatGPT-plan) usage alongside Claude
 

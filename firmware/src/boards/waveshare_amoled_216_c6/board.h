@@ -23,9 +23,10 @@
 #define LCD_SDIO1 2
 #define LCD_SDIO2 3
 #define LCD_SDIO3 4
-// LCD reset is not wired to a MCU GPIO on this board — the SH8601 relies
-// on its internal power-on reset. The Arduino_GFX driver gets
-// GFX_NOT_DEFINED for reset.
+// LCD reset is not wired to a MCU GPIO on this board — it hangs off the
+// AXP2101 ALDO3 rail, which board_init() pulses HIGH→LOW→HIGH before
+// display_hal_init(). Skip that pulse and the panel stays black. The
+// Arduino_GFX driver gets GFX_NOT_DEFINED for reset.
 
 // ---- I2C bus (touch + PMU + IMU all share one bus) ----
 #define IIC_SDA 8

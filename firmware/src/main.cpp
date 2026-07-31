@@ -241,7 +241,7 @@ void loop() {
     display_hal_tick();
 
     // ---- Physical buttons ---- (each press resets the idle timer)
-    //   PRIMARY   → force an immediate /usage refresh
+    //   PRIMARY   → force an immediate provider usage refresh
     //   SECONDARY → no action (WiFi gauge); only present on some boards
     //   PWR       → short press cycles screens (on splash, cycles animations);
     //               a long hold powers the device off in hardware (AXP PWRON).
