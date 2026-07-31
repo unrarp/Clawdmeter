@@ -83,7 +83,12 @@ without pixel-perfect alignment. If you want polish, add another branch
 to `compute_layout()` (please open a PR — others with that size benefit).
 
 The splash screen is fully responsive — `splash_init()` sizes a square
-canvas to `min(width, height)`, and `render_frame()` picks the largest
+art box to `min(width, height)`, and `fit_anim()` picks the largest
 integer cell that fits the animation's own grid (128×128 in the
-clawd-tank set) and centers it. On boards without `BOARD_HAS_PSRAM` the
-canvas is capped so its buffer stays under ~80 KB.
+clawd-tank set) and centers it. Boards with `BOARD_HAS_PSRAM` render
+that into an LVGL canvas; boards without one can't hold a full-panel
+canvas in internal SRAM, so `splash.cpp` upscales each grid row into a
+few-KB strip buffer and pushes each row's changed span to the panel with
+`display_hal_draw_bitmap()`, bypassing LVGL. Both paths produce the same
+image — a port only needs `display_hal_draw_bitmap()` and
+`display_hal_fill_screen()` to honour their documented coordinates.

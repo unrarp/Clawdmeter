@@ -26,7 +26,7 @@ Keep the two in sync. The pattern in `caps.cpp` does this for you:
 
 ## Build-flag macros
 
-`BOARD_HAS_PSRAM` is set as a `-D` build flag in `platformio.ini` (not in `board.h`) on chips with external PSRAM wired up. Only shared code reads it — `main.cpp` and `splash.cpp` — to choose between `MALLOC_CAP_SPIRAM` and `MALLOC_CAP_INTERNAL`: without it the LVGL draw buffers shrink (40 → 20 lines), the splash canvas is capped at ~80 KB, and screenshot capture is disabled. LVGL renders in partial mode either way. Per-board display drivers don't test this flag. New ESP32-C6 / ESP32-C3 ports must leave it undefined.
+`BOARD_HAS_PSRAM` is set as a `-D` build flag in `platformio.ini` (not in `board.h`) on chips with external PSRAM wired up. Only shared code reads it — `main.cpp` and `splash.cpp` — to choose between `MALLOC_CAP_SPIRAM` and `MALLOC_CAP_INTERNAL`: without it the LVGL draw buffers shrink (40 → 20 lines), the splash swaps its LVGL canvas for a direct-to-panel renderer (a full-panel canvas won't fit in internal SRAM), and screenshot capture is disabled. LVGL renders in partial mode either way. Per-board display drivers don't test this flag. New ESP32-C6 / ESP32-C3 ports must leave it undefined.
 
 ## Future capabilities
 

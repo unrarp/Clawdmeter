@@ -99,7 +99,15 @@ but a **single-core RISC-V ESP32-C6, no PSRAM, BLE 5.3 only**, and an **SH8601**
 - Buttons: GPIO9 (refresh), AXP2101 PKEY (PWR, in `power.cpp`), GPIO10 (KEY → secondary,
   reserved; GPIO undocumented by Waveshare, found empirically).
 - **No-PSRAM foot-guns:** no `-DBOARD_HAS_PSRAM` (and no `memory_type = qio_opi`);
-  shared code gates on it to use `MALLOC_CAP_INTERNAL` and shrink LVGL buffers +
-  splash canvas. `LV_USE_SNAPSHOT=0` and `screenshot` prints `SCREENSHOT_UNSUPPORTED`
+  shared code gates on it to use `MALLOC_CAP_INTERNAL` and shrink LVGL buffers.
+  `LV_USE_SNAPSHOT=0` and `screenshot` prints `SCREENSHOT_UNSUPPORTED`
   (a ~460 KB full-frame RGB565 buffer doesn't fit in C6 internal SRAM) — QA UI changes
   on the 2.16 or 1.8 instead.
+- **The splash bypasses LVGL here** (`SPLASH_DIRECT_DRAW`, gated on `!BOARD_HAS_PSRAM`):
+  it upscales each grid row into a small strip buffer and pushes each row's changed span
+  via `display_hal_draw_bitmap()`, because a full-panel canvas won't fit. Consequences:
+  the splash is invisible to any LVGL snapshot, and anything that makes LVGL repaint the
+  splash container erases the art until the next frame changes — which is why
+  `splash_show()` defers its repaint to the following `splash_tick()` (it must run after
+  `lv_timer_handler()` in `loop()`; don't reorder those). The PSRAM boards keep the
+  canvas path, so this whole class of bug is C6-only.

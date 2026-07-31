@@ -5,15 +5,35 @@
 #include <string.h>
 
 #include "hal/board_caps.h"
+#include "hal/display_hal.h"
 #include "splash_animations.h"
+#include "splash_geometry.h"
 #include "theme.h"
 #include "usage_rate.h"
 
-// Square canvas sized to the smaller display dimension. Each animation declares
-// its own width×height grid (clawd-tank SVG set: 128×128); render_frame() picks
-// a per-anim integer cell size to fit and centers the grid in the canvas,
+// Two render paths, picked by whether the board has PSRAM.
+//
+// PSRAM boards (S3) draw the art into an LVGL canvas at native size and let
+// LVGL flush it — the canvas is square, sized to the smaller display dimension.
+//
+// PSRAM-less boards (C6) can't hold a 480×480 RGB565 canvas (460 KB) in
+// internal SRAM. Capping the canvas instead (the old approach) shrank the art
+// to a 128 px square adrift in a 480 px panel, because a capped canvas also
+// caps the per-cell size. So on those boards we upscale the grid ourselves with
+// nearest-neighbour replication into a one-grid-row strip buffer and push it
+// straight to the panel via the display HAL, bypassing LVGL entirely. Between
+// frames only each row's changed span is pushed and unchanged rows cost
+// nothing, so the per-frame cost is that QSPI write and nothing else. Scratch
+// memory is a few KB instead of hundreds.
+//
+// Either way each animation declares its own width×height grid (clawd-tank SVG
+// set: 128×128) and gets the largest integer cell size that fits, centered,
 // leaving a black border rather than cropping.
-static int canvas_dim = 480;  // recomputed in splash_init()
+#ifdef BOARD_HAS_PSRAM
+#define SPLASH_DIRECT_DRAW 0
+#else
+#define SPLASH_DIRECT_DRAW 1
+#endif
 
 // Background fallback when palette is missing
 #define COL_EMPTY 0x0000  // true black (matches THEME_BG)
@@ -21,9 +41,16 @@ static int canvas_dim = 480;  // recomputed in splash_init()
 #include "fonts.h"
 
 static lv_obj_t* splash_container = NULL;
-static lv_obj_t* canvas = NULL;
 static lv_obj_t* label_status = NULL;  // shown only when no animations loaded
-static uint16_t* canvas_buf = NULL;    // 480x480 RGB565 (PSRAM)
+
+// Side of the square box the grid is fitted into: the canvas size on the LVGL
+// path, the smaller panel dimension on the direct path. Set in splash_init().
+static int art_box = 480;
+
+#if !SPLASH_DIRECT_DRAW
+static lv_obj_t* canvas = NULL;
+static uint16_t* canvas_buf = NULL;  // art_box² RGB565 (PSRAM)
+#endif
 
 static uint16_t cur_anim = 0;
 static uint16_t cur_frame = 0;
@@ -104,7 +131,80 @@ static void resolve_group_lists(void) {
                       LOW_BATT_ANIM_NAME);
 }
 
-static uint16_t* row_buf = NULL;  // scratch row, sized to canvas_dim
+// How one animation's grid lands in the square art box (cell size, cropping,
+// drawn extent). The math itself lives in splash_geometry.h so it can be
+// unit-tested on the host.
+static inline SplashFit fit_anim(const splash_anim_def_t* a, int box) {
+    return splash_fit_grid(a->width, a->height, box);
+}
+
+#if SPLASH_DIRECT_DRAW
+
+// ---- Direct-to-panel path (no PSRAM) ----
+static uint16_t* strip_buf = NULL;  // one grid-row band, widest case sized at init
+static int panel_w = 0, panel_h = 0;
+static const splash_anim_def_t* prev_anim = NULL;  // what the panel currently shows
+static const uint8_t* prev_cells = NULL;           // its frame, for the dirty-cell diff
+static bool force_full = false;                    // repaint everything on the next render
+
+// Upscale grid row `gy`, cells [gx0..gx1], and push that band to the panel.
+// One HAL call per row keeps the scratch buffer at (cols*cell)×cell.
+static void blit_row(const splash_anim_def_t* a, const uint8_t* cells, const SplashFit& f, int gy,
+                     int gx0, int gx1) {
+    const int cell = f.cell;
+    const int bw = (gx1 - gx0 + 1) * cell;  // band width, px
+    const int ox = (panel_w - f.draw_w) / 2, oy = (panel_h - f.draw_h) / 2;
+    for (int gx = gx0; gx <= gx1; gx++) {  // expand the source row across
+        uint8_t code = cells[gy * a->width + gx];
+        uint16_t color = (a->palette && code < SPLASH_PALETTE_SIZE) ? a->palette[code] : COL_EMPTY;
+        uint16_t* p = &strip_buf[(gx - gx0) * cell];
+        for (int i = 0; i < cell; i++) p[i] = color;
+    }
+    for (int dy = 1; dy < cell; dy++)  // replicate that row down
+        memcpy(&strip_buf[(size_t)dy * bw], strip_buf, (size_t)bw * 2);
+    display_hal_draw_bitmap(ox + gx0 * cell, oy + gy * cell, bw, cell, strip_buf);
+}
+
+static void render_frame(const splash_anim_def_t* a, uint16_t frame_idx) {
+    if (!strip_buf || !a || a->width <= 0 || a->height <= 0) return;
+    // Never paint while hidden — the panel belongs to whatever screen is up.
+    if (!active) return;
+    const uint8_t* cells = a->frames[frame_idx];
+    if (!cells) return;
+
+    const SplashFit f = fit_anim(a, art_box);
+    const bool full = force_full || !prev_cells || prev_anim != a;
+    force_full = false;
+
+    if (full) {
+        // A full repaint follows an unhide or an animation switch; either can
+        // leave stale pixels outside the new art rect, so clear first.
+        display_hal_fill_screen(COL_EMPTY);
+        for (int gy = 0; gy < f.rows; gy++) blit_row(a, cells, f, gy, 0, f.cols - 1);
+    } else {
+        if (cells == prev_cells) return;  // same frame, nothing to do
+        // Push each row's changed span; rows that didn't change cost nothing.
+        for (int gy = 0; gy < f.rows; gy++) {
+            int gx0, gx1;
+            if (splash_dirty_span(&cells[gy * a->width], &prev_cells[gy * a->width], f.cols, &gx0,
+                                  &gx1))
+                blit_row(a, cells, f, gy, gx0, gx1);
+        }
+    }
+
+    prev_anim = a;
+    prev_cells = cells;
+}
+
+static void show_placeholder() {
+    // No canvas on this path — the black LVGL container is the background and
+    // the label draws over it.
+    if (label_status) lv_obj_clear_flag(label_status, LV_OBJ_FLAG_HIDDEN);
+}
+
+#else  // ---- LVGL canvas path (PSRAM) ----
+
+static uint16_t* row_buf = NULL;  // scratch row, sized to art_box
 
 static void render_frame(const splash_anim_def_t* a, uint16_t frame_idx) {
     if (!row_buf || !canvas_buf || !a) return;
@@ -113,31 +213,22 @@ static void render_frame(const splash_anim_def_t* a, uint16_t frame_idx) {
     const uint8_t* cells = a->frames[frame_idx];
     const uint16_t* palette = a->palette;
 
-    // Largest integer cell that fits the grid in the square canvas, centered.
-    int cell = canvas_dim / (gw > gh ? gw : gh);
-    if (cell < 1) cell = 1;
-    // Defensive: an animation larger than the canvas (cell forced to 1) would
-    // overflow row_buf/canvas_buf and produce negative offsets — crop the drawn
-    // grid to what fits. Current 128x128 set on a >=192 canvas is unaffected.
-    int cols = gw, rows = gh;
-    if (cols * cell > canvas_dim) cols = canvas_dim / cell;
-    if (rows * cell > canvas_dim) rows = canvas_dim / cell;
-    const int draw_w = cols * cell, draw_h = rows * cell;
-    const int ox = (canvas_dim - draw_w) / 2, oy = (canvas_dim - draw_h) / 2;
+    const SplashFit f = fit_anim(a, art_box);
+    const int ox = (art_box - f.draw_w) / 2, oy = (art_box - f.draw_h) / 2;
 
     // Black border around the (possibly non-filling) art.
-    memset(canvas_buf, 0, (size_t)canvas_dim * canvas_dim * 2);
+    memset(canvas_buf, 0, (size_t)art_box * art_box * 2);
 
-    for (int gy = 0; gy < rows; gy++) {
-        for (int gx = 0; gx < cols; gx++) {
+    for (int gy = 0; gy < f.rows; gy++) {
+        for (int gx = 0; gx < f.cols; gx++) {
             uint8_t code = cells[gy * gw + gx];
             uint16_t color = (palette && code < SPLASH_PALETTE_SIZE) ? palette[code] : COL_EMPTY;
-            uint16_t* p = &row_buf[gx * cell];
-            for (int i = 0; i < cell; i++) p[i] = color;
+            uint16_t* p = &row_buf[gx * f.cell];
+            for (int i = 0; i < f.cell; i++) p[i] = color;
         }
-        for (int dy = 0; dy < cell; dy++) {
-            uint16_t* dst = &canvas_buf[(size_t)(oy + gy * cell + dy) * canvas_dim + ox];
-            memcpy(dst, row_buf, (size_t)draw_w * 2);
+        for (int dy = 0; dy < f.cell; dy++) {
+            uint16_t* dst = &canvas_buf[(size_t)(oy + gy * f.cell + dy) * art_box + ox];
+            memcpy(dst, row_buf, (size_t)f.draw_w * 2);
         }
     }
     if (canvas) lv_obj_invalidate(canvas);
@@ -146,36 +237,45 @@ static void render_frame(const splash_anim_def_t* a, uint16_t frame_idx) {
 static void show_placeholder() {
     // Solid dark background + centered status label.
     if (canvas_buf) {
-        for (int i = 0; i < canvas_dim * canvas_dim; i++) canvas_buf[i] = COL_EMPTY;
+        for (int i = 0; i < art_box * art_box; i++) canvas_buf[i] = COL_EMPTY;
     }
     if (canvas) lv_obj_invalidate(canvas);
     if (label_status) lv_obj_clear_flag(label_status, LV_OBJ_FLAG_HIDDEN);
 }
 
+#endif  // SPLASH_DIRECT_DRAW
+
 void splash_init(lv_obj_t* parent) {
     const BoardCaps& c = board_caps();
-    int min_dim = (c.width < c.height) ? c.width : c.height;
-    canvas_dim = min_dim;  // square canvas fits the smaller dimension
+    art_box = (c.width < c.height) ? c.width : c.height;  // square art box
 
-#ifdef BOARD_HAS_PSRAM
-    const uint32_t canvas_caps = MALLOC_CAP_SPIRAM;
+#if SPLASH_DIRECT_DRAW
+    panel_w = c.width;
+    panel_h = c.height;
+    // Scratch band for one upscaled grid row, sized for the hungriest animation
+    // in the catalog (a coarser grid gets a bigger cell, hence a taller band).
+    // The 128×128 set on a 480 px panel needs 384×3×2 = 2.3 KB.
+    size_t band_bytes = 0;
+    for (int i = 0; i < SPLASH_ANIM_COUNT; i++) {
+        const SplashFit f = fit_anim(&splash_anims[i], art_box);
+        size_t need = (size_t)f.draw_w * f.cell * 2;
+        if (need > band_bytes) band_bytes = need;
+    }
+    if (band_bytes) {
+        strip_buf = (uint16_t*)heap_caps_malloc(band_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (!strip_buf) {
+            Serial.println("splash: failed to alloc strip buffer");
+            return;
+        }
+    }
 #else
-    // Without PSRAM the full 480×480 RGB565 canvas (460 KB) won't fit. Cap
-    // the canvas so the buffer stays under ~80 KB, leaving the rest of
-    // internal SRAM free for LVGL and the audio/PMU stacks. The canvas is
-    // centered, so the cost is extra black border around the pixel art — not
-    // cropping (and per-anim cell sizing still fits the grid).
-    const uint32_t canvas_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-    const int MAX_DIM_NO_PSRAM = 192;  // 192*192*2 = 72 KB
-    if (canvas_dim > MAX_DIM_NO_PSRAM) canvas_dim = MAX_DIM_NO_PSRAM;
-#endif
-
-    canvas_buf = (uint16_t*)heap_caps_malloc((size_t)canvas_dim * canvas_dim * 2, canvas_caps);
-    row_buf = (uint16_t*)heap_caps_malloc((size_t)canvas_dim * 2, canvas_caps);
+    canvas_buf = (uint16_t*)heap_caps_malloc((size_t)art_box * art_box * 2, MALLOC_CAP_SPIRAM);
+    row_buf = (uint16_t*)heap_caps_malloc((size_t)art_box * 2, MALLOC_CAP_SPIRAM);
     if (!canvas_buf || !row_buf) {
         Serial.println("splash: failed to alloc canvas buffer");
         return;
     }
+#endif
 
     splash_container = lv_obj_create(parent);
     lv_obj_set_size(splash_container, c.width, c.height);
@@ -186,9 +286,11 @@ void splash_init(lv_obj_t* parent) {
     lv_obj_set_style_pad_all(splash_container, 0, 0);
     lv_obj_clear_flag(splash_container, LV_OBJ_FLAG_SCROLLABLE);
 
+#if !SPLASH_DIRECT_DRAW
     canvas = lv_canvas_create(splash_container);
-    lv_canvas_set_buffer(canvas, canvas_buf, canvas_dim, canvas_dim, LV_COLOR_FORMAT_RGB565);
+    lv_canvas_set_buffer(canvas, canvas_buf, art_box, art_box, LV_COLOR_FORMAT_RGB565);
     lv_obj_center(canvas);
+#endif
 
     // Placeholder label (visible only when no animations are loaded)
     label_status = lv_label_create(splash_container);
@@ -207,6 +309,9 @@ void splash_init(lv_obj_t* parent) {
         show_placeholder();
     } else {
         lv_obj_add_flag(label_status, LV_OBJ_FLAG_HIDDEN);
+        // Pre-renders frame 0 on the canvas path. The direct path draws nothing
+        // here — render_frame() bails while inactive, so the splash never paints
+        // the panel before it is actually shown.
         render_frame(&splash_anims[0], 0);
         frame_started_ms = millis();
     }
@@ -216,6 +321,15 @@ void splash_init(lv_obj_t* parent) {
 
 void splash_tick(void) {
     if (!active || SPLASH_ANIM_COUNT == 0) return;
+
+#if SPLASH_DIRECT_DRAW
+    // Deferred repaint after a (re)show — runs now that lv_timer_handler() has
+    // painted the black container for this loop iteration (see splash_show()).
+    if (force_full) {
+        const splash_anim_def_t* fa = &splash_anims[cur_anim];
+        if (fa->frame_count) render_frame(fa, cur_frame);
+    }
+#endif
 
     // Auto-rotate to the next animation in the current group.
     if (millis() - last_pick_ms >= SPLASH_ROTATE_INTERVAL_MS) {
@@ -302,14 +416,26 @@ bool splash_is_active(void) {
 }
 
 void splash_show(void) {
-    splash_pick_for_current_rate();
+    splash_pick_for_current_rate();  // selects the animation; direct path defers the draw
     if (splash_container) lv_obj_clear_flag(splash_container, LV_OBJ_FLAG_HIDDEN);
     active = true;
+#if SPLASH_DIRECT_DRAW
+    // LVGL fills the container black once on unhide, which would erase art
+    // drawn now. Defer the repaint to the next splash_tick(), which runs after
+    // lv_timer_handler() in the main loop.
+    force_full = true;
+#endif
 }
 
 void splash_hide(void) {
     if (splash_container) lv_obj_add_flag(splash_container, LV_OBJ_FLAG_HIDDEN);
     active = false;
+#if SPLASH_DIRECT_DRAW
+    // The next screen repaints the panel through LVGL, so nothing the direct
+    // path drew survives — the dirty-cell diff must start from a full repaint.
+    prev_anim = NULL;
+    prev_cells = NULL;
+#endif
 }
 
 lv_obj_t* splash_get_root(void) {

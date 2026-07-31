@@ -66,8 +66,9 @@ Configs live at repo root. (Dev tooling only — the broker host install is
   edited. Non-blocking. Both files are committed (un-ignored in `.gitignore`).
 - **Lint + tests on commit** — `hooks/pre-commit` runs `make lint test`
   (`ruff check` + `ruff format --check` + `clang-format --dry-run -Werror`, then
-  the stdlib unittest files), a check-only gate that
-  blocks the commit on any violation. Activated by `make setup` (sets
+  the stdlib unittest files and the host C++ tests in `firmware/test/`, built
+  straight with `g++` — so they must stay free of Arduino/LVGL includes), a
+  check-only gate that blocks the commit on any violation. Activated by `make setup` (sets
   `core.hooksPath=hooks` — worktree-safe, no per-clone symlink). clang-tidy is
   deliberately NOT in the gate (needs the compile DB, too slow) — run it manually.
   `make format` applies all fixes in bulk.

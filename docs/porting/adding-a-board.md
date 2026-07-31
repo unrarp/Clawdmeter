@@ -13,8 +13,9 @@ At minimum:
 - An **ESP32-S3** with OPI PSRAM, or a PSRAM-free part (the ESP32-C6
   reference port). With PSRAM the partial flush buffers and the splash
   canvas come from it; without, leave `BOARD_HAS_PSRAM` undefined and
-  shared code falls back to smaller internal-SRAM buffers (and disables
-  screenshot capture) — see [capability-flags.md](capability-flags.md).
+  shared code falls back to smaller internal-SRAM buffers, draws the
+  splash straight to the panel instead of through LVGL, and disables
+  screenshot capture — see [capability-flags.md](capability-flags.md).
 - A QSPI **AMOLED panel** with a driver supported by
   [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX)
   (CO5300, SH8601, NV3041A, etc.). Other interfaces aren't supported yet.
