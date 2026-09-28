@@ -33,10 +33,6 @@ when asked (first boot, or after a provider `401`/`403`). Design rationale:
     The access_token is a JWT (~10-day life); `jwt_exp()` decodes its `exp` locally and
     the broker serves it while >5 min from expiry (`CODEX_EXP_MARGIN`), else `409`.
 
-- **`CLAWDMETER_BROKER_KEY` is required (never allow-all, `hmac.compare_digest` only).**
-  Contract pinned by `daemon/test_token_broker.py` (`test_tokens_no_key_forbidden`,
-  `test_tokens_wrong_key_forbidden`, `test_tokens_empty_key_forbidden`).
-
 - **Stdlib-only — no `httpx`/`asyncio`/subprocess.** `ThreadingHTTPServer` +
   `signal`/`threading` cover everything, including the shutdown deadlock caveat
   (commented at the signal handler in `main()`, `token_broker.py`). Tests:
@@ -45,13 +41,11 @@ when asked (first boot, or after a provider `401`/`403`). Design rationale:
 - **Editing the script changes nothing until restart** — `systemctl --user restart
   clawdmeter-broker` (Linux) or reload the LaunchAgent (macOS), or the old logic stays
   resident. The unit's `ExecStart` points at the venv python + `daemon/token_broker.py`
-  (absolute) — repoint when switching between the worktree and the main checkout.
-  Secrets under `~/.config/clawdmeter/` (`broker.env`, `claude_setup_token`), mode 600,
-  never committed.
-
-- **After any rename or removal, run `git grep <old-name>` repo-wide before closing the
-  task.** Diff-scoped review (incl. /xverify) only flags changed lines; stale references
-  in *unchanged* files (install commands, READMEs) are invisible to it.
+  (absolute, venv at `daemon/.venv` inside the checkout) — repoint, and create that venv,
+  when switching between the worktree and the main checkout. Secrets under
+  `~/.config/clawdmeter/` (`broker.env`, `claude_setup_token`), mode 600, never
+  committed. On macOS launchd reads the key from the installed plist, not `broker.env` —
+  re-run `daemon/install-mac.sh` after changing it.
 
 ## Related decisions
 

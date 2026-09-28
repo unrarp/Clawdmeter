@@ -29,7 +29,8 @@ by the TLS client.
 From `HTTPClient.h`: `setConnectTimeout(N)` sets `_connectTimeout` (the `connect()` call);
 `setTimeout(N)` sets `_tcpTimeout` (the response-read phase, default 5000 ms). Both must
 be set to bound a daemon that accepts the TCP connection but stalls before sending headers
-— otherwise connect-bound 3 s + read-bound 5 s = 8 s worst-case freeze.
+— otherwise the read phase silently falls back to the 5 s default on top of the connect cap.
+`net.cpp` sets both (`HTTP_CONNECT_TIMEOUT` / `HTTP_READ_TIMEOUT`).
 
 ## 3. A failed broker fetch must still arm the throttle (no retry storm)
 The original fix cleared two gate flags on the DNS-fail early-return; clearing only one

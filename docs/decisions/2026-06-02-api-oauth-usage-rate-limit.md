@@ -45,8 +45,7 @@ loop storm the endpoint — the "5-second storm" that caused the upstream revert
 - **Exponential backoff to 5min (PR #37 follow-up):** still hit limits at the
   ceiling — cumulative-history problem, not burst.
 - **`POST /v1/messages` header-scrape (current approach):** generous limits, but
-  burns one token per poll, spoofs the `claude-code/*` UA, and yields only Unix
-  reset timestamps (no ISO-8601).
+  burns one token per poll and yields only Unix reset timestamps (no ISO-8601).
 
 ## Prevention
 
@@ -58,4 +57,4 @@ burst penalty, a lower bound, not a safe sustained cadence.
 
 - Upstream PR [#29](https://github.com/HermannBjorgvin/Clawdmeter/pull/29) /
   [#37](https://github.com/HermannBjorgvin/Clawdmeter/pull/37)
-- `.claude/rules/daemon.md`
+- `.claude/rules/networking.md` (`fetch_claude`)

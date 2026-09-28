@@ -2,6 +2,8 @@
 paths:
   - "firmware/src/splash.cpp"
   - "firmware/src/splash.h"
+  - "firmware/src/splash_geometry.h"
+  - "firmware/test/test_splash_geometry.cpp"
   - "firmware/src/usage_rate.cpp"
   - "firmware/src/usage_rate.h"
   - "tools/svg_pipeline/**"
@@ -34,9 +36,17 @@ paths:
   then tracking that one number's rate lets a flat-but-high provider (Codex idle at 55%)
   mask a climbing one (Claude) → splash stuck on idle. Two more load-bearing constraints:
   (1) `session_pct` reaches the ring **whole-percent quantized** (`fetch_claude` rounds
-  the 2-decimal 5h-utilization fraction ×100), so the window
-  (`RING_SIZE`×~60s ≈ 9 min) must stay ≤~10 min — a single 1% crossing must clear Normal
-  (1%÷9min ≈ 0.11); **widen the window, don't lower thresholds**. (2) A provider that
-  stops reporting must age out to idle (`millis() - newest > 3×MIN_WINDOW` in `group_for`)
-  or its ring freezes at the last tier. → see
+  ×100; Codex's `used_percent` is an int), so the window (`RING_SIZE`×~60s ≈ 9 min) must
+  stay ≤~10 min — a single 1% crossing must clear Normal (1%÷9min ≈ 0.11); **widen the
+  window, don't lower thresholds**. (2) Keep the staleness guard in `group_for`
+  (`millis() - newest > 3×MIN_WINDOW_MS`) — when no provider publishes (e.g. WiFi down)
+  it is the only thing that ages the tier out to idle. → see
   docs/decisions/2026-06-05-usage-rate-per-provider-tiering.md
+
+- **On PSRAM-less boards the splash bypasses LVGL** (`SPLASH_DIRECT_DRAW`, gated on
+  `!BOARD_HAS_PSRAM`): each grid row is upscaled into a strip buffer and only its changed
+  span is pushed via `display_hal_draw_bitmap()`. Anything that makes LVGL repaint the
+  splash container erases the art until the next full repaint (re-show or clip switch —
+  later frames push changed spans only), so set `force_full` on any new unhide/repaint
+  path, as `splash_show()` does; its deferred repaint needs `splash_tick()` to run after
+  `lv_timer_handler()` in `loop()`. The art is invisible to LVGL snapshots.

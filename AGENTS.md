@@ -29,7 +29,7 @@ pio run -d firmware -e waveshare_amoled_216 -t upload --upload-port /dev/ttyACM0
 
 If `pio` isn't on PATH: try `~/.platformio/penv/bin/pio` (Linux/macOS pio install) or `brew install platformio` on macOS.
 
-Device path differs by OS: `/dev/cu.usbmodem*` on macOS, `/dev/ttyACM0` on Linux. Both expose the ESP32-S3 native USB-JTAG (no boot-mode dance needed). Board identification and per-board flash traps live in [`.claude/rules/boards.md`](.claude/rules/boards.md); read it before flashing or changing board/HAL code.
+Device path differs by OS: `/dev/cu.usbmodem*` on macOS, `/dev/ttyACM0` on Linux. All three boards expose the chip's native USB-Serial-JTAG (no boot-mode dance needed). Board identification and per-board flash traps live in [`.claude/rules/boards.md`](.claude/rules/boards.md); read it before flashing or changing board/HAL code.
 
 ## Lint / format
 
@@ -77,7 +77,7 @@ Configs live at repo root. (Dev tooling only — the broker host install is
 
 The firmware ships a `screenshot` serial command that dumps the LVGL framebuffer. `./screenshot.sh out.png [port]` captures a PNG sized to the active display (480×480 or 368×448). **Use this on every UI iteration** — Read the PNG with the Read tool, verify the change visually, iterate. Script auto-picks the macOS/Linux default port and falls back to pio's bundled Python if pyserial isn't on the system Python.
 
-The boot screen is `SCREEN_SPLASH` and only advances on a physical button press, so a fresh flash will sit on the splash. To screenshot the screen you're actually editing without asking the user to press a button, **temporarily change the default boot screen** in `main.cpp` (search for `ui_show_screen(SCREEN_SPLASH);`) to a provider screen (`SCREEN_PROVIDER_BASE` is the first provider, `SCREEN_PROVIDER_BASE + 1` the next) or `SCREEN_WIFI`, do your iteration, then revert before committing. (`screenshot.sh` shells out to `ffmpeg` for the raw→PNG step — if it's not installed the capture succeeds but conversion fails; decode the raw RGB565LE yourself or install ffmpeg.)
+The boot screen is `SCREEN_SPLASH` and only advances on a physical button press or screen tap, so a fresh flash will sit on the splash. To screenshot the screen you're actually editing without asking the user to touch the device, **temporarily change the default boot screen** in `main.cpp` (search for `ui_show_screen(SCREEN_SPLASH);`) to a provider screen (`SCREEN_PROVIDER_BASE` is the first provider, `SCREEN_PROVIDER_BASE + 1` the next) or `SCREEN_WIFI`, do your iteration, then revert before committing. (`screenshot.sh` shells out to `ffmpeg` for the raw→PNG step — install it first: the raw capture lives in a temp file deleted on exit, so a failed conversion leaves nothing to decode, and a stale PNG from an earlier run can still be reported as `Saved:`.)
 
 ## Critical gotchas
 
@@ -88,14 +88,16 @@ These are the always-relevant setup constraints. Board/display/touch HAL traps l
 
 ## Icons & splash regen (tooling-driven)
 
-Both are script-generated — don't hand-edit the output (`firmware/src/icons.h` packed arrays, `firmware/src/splash_animations.h`). Icon + asset-pipeline steps in `tools/README.md`; the splash build-artifact rule lives in [`.claude/rules/splash.md`](.claude/rules/splash.md) (enforcement: `.clang-format-ignore` never formats either file, `.gitignore` never commits `splash_animations.h`).
+All are script-generated — don't hand-edit the output (`firmware/src/icons.h` and `logos.h` packed arrays, `firmware/src/splash_animations.h`). Icon + asset-pipeline steps in `tools/README.md`; the splash build-artifact rule lives in [`.claude/rules/splash.md`](.claude/rules/splash.md) (enforcement: `.clang-format-ignore` never formats them, `.gitignore` never commits `splash_animations.h`).
 
 ## Working style
 
 The maintainer is a senior dev but an embedded beginner: explain hardware-level reasoning, don't assume firmware fluency. Brand fidelity matters — never substitute your own art or type for the intended third-party assets; source the real thing or ask. UI work is iterative: land a small change, screenshot it (above), then refine.
+Before syncing from upstream (`HermannBjorgvin/Clawdmeter`), read
+[`docs/decisions/2026-06-22-upstream-sync-cherry-pick.md`](docs/decisions/2026-06-22-upstream-sync-cherry-pick.md) — never merge or rebase.
 
 ## Daemon / host side
 
-The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS): it vends credentials only, no polling and no usage field-mapping. `systemctl --user start clawdmeter-broker`. Broker rules — token sourcing, the `200`/`409` contract, and operating foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md) (auto-loads when editing `daemon/**`; read it manually too when touching the broker fetch in `net.cpp`). Device-side WiFi, mDNS, timeout, and provider API contracts live in [`.claude/rules/networking.md`](.claude/rules/networking.md) (auto-loads on `net.cpp`).
+The host runs a lightweight **token broker** (`daemon/token_broker.py`, Linux + macOS): it vends credentials only, no polling and no usage field-mapping. `systemctl --user start clawdmeter-broker`. Broker rules — token sourcing, the `200`/`409` contract, and operating foot-guns — live in [`.claude/rules/daemon.md`](.claude/rules/daemon.md) (applies to `daemon/**`; read it too when touching the broker fetch in `net.cpp`). Device-side broker-fetch gating, usage-health, and provider API contracts live in [`.claude/rules/networking.md`](.claude/rules/networking.md) (applies to `net.cpp`); HTTP timeouts, the CA bundle, and mDNS are commented in `net.cpp` itself.
 
 WiFi creds + broker host/port + `BROKER_KEY` live in `firmware/src/net_config.h` (gitignored; see committed `net_config.example.h` template — real creds are never committed). No provider tokens in firmware. `daemon/install.sh` / `daemon/install-mac.sh` set up a venv (the broker is stdlib-only) and write the broker secret + Claude setup-token under `~/.config/clawdmeter/`.

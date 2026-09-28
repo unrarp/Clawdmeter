@@ -23,15 +23,15 @@ shared code never sees board-specific code:
 | Decision            | Choice                                  | Rationale |
 |---------------------|-----------------------------------------|-----------|
 | MCU framework       | Arduino via `pioarduino/platform-espressif32` 55.03.38-1 | GFX Library needs Arduino Core 3.x; stock `espressif32` ships 2.x |
-| UI toolkit          | LVGL 9.2, config via `-D` build flags   | Mature embedded UI; per-env flags (e.g. `LV_USE_SNAPSHOT=0` on the PSRAM-less C6) |
-| Board abstraction   | Runtime `BoardCaps` + compile-time `BOARD_HAS_*` HAL | One firmware, many boards, no `#ifdef BOARD_*` in shared code |
+| UI toolkit          | LVGL 9 (`^9.2.0`), config via `-D` build flags | Mature embedded UI; per-env flags (e.g. `LV_USE_SNAPSHOT=0` on the PSRAM-less C6) |
+| Board abstraction   | HAL + runtime `BoardCaps` (+ the `BOARD_HAS_PSRAM` build flag) | One firmware, many boards, no `#ifdef BOARD_*` in shared code |
 | Board selection     | `build_src_filter` per `[env:...]`      | Compiles shared code + exactly one `boards/<name>/` folder |
-| Usage transport     | Device fetches providers directly over TLS; host broker vends only credentials | Broker does no polling/field-mapping; avoids a cumulative-history rate limit (see ADR) |
+| Usage transport     | Device fetches providers directly over TLS; host broker vends only credentials | Broker does no polling/field-mapping; avoids a cumulative-history rate limit (`docs/decisions/2026-06-02-api-oauth-usage-rate-limit.md`) |
 | Provider model      | Table-driven (`PROV_*` enum + parallel tables) | Add a provider = one enum entry + one row per table + one `fetch_*()` |
-| Claude usage source | `POST /v1/messages` (`max_tokens:1`) header scrape | `/api/oauth/usage` 403s for the inference-scoped token (and rate-limits ~1 req/min); rejected (ADR 2026-06-02) |
+| Claude usage source | `POST /v1/messages` (`max_tokens:1`) header scrape | `/api/oauth/usage` 403s for the inference-scoped token (and rate-limits ~1 req/min); rejected (`docs/decisions/2026-06-02-api-oauth-usage-rate-limit.md`) |
 | Fonts               | Pre-baked LVGL bitmap fonts (no runtime rasterizer) | Smaller flash/RAM; sizes generated offline via `lv_font_conv` |
 | Splash animations   | Build-time generated `splash_animations.h` (gitignored artifact) | SVG → frames → palette `.bin` pipeline; pre-build hook regenerates header |
-| Power-off (1.8)     | AXP2101 hardware shutdown, not ESP deep sleep | True ~µA off; PWR→PWRON wiring guarantees wake (ADR 2026-06-03) |
+| Power-off           | AXP2101 hardware shutdown, not ESP deep sleep | True ~µA off; PWR→PWRON wiring guarantees wake (`docs/decisions/2026-06-03-axp-power-off-vs-deep-sleep.md`) |
 | Daemon runtime      | Python stdlib only                      | Zero runtime deps on the host; install scripts make a venv anyway |
 
 ## System
@@ -70,7 +70,7 @@ clawdmeter/
 │       ├── *.cpp / *.h     # shared app: net, ui, splash, usage_rate, idle, token_store
 │       ├── data.h          # ProviderUsage/UsageData + PROV_* enum — provider source of truth
 │       ├── hal/            # HAL interface (display/touch/input/power/imu); shared code calls only this
-│       └── boards/<name>/  # per-board HAL impl, one compiled per env (216 · 18 · 216_c6 · template)
+│       └── boards/<name>/  # per-board HAL impl, one compiled per env (216 · 18 · 216_c6; template/ is the copy source)
 ├── daemon/                 # host token broker (stdlib-only) + install scripts
 ├── tools/                  # asset pipelines: svg_pipeline/ (splash) · png_to_lvgl.js (icons)
 ├── docs/                   # ARCHITECTURE.md · decisions/ (ADRs) · porting/ · plans/
@@ -109,7 +109,9 @@ Two details the diagram glosses over:
 - **Token persistence** — tokens are cached in NVS (`token_store`, keyed by
   `prov`), so reboots don't re-hit the broker until a token is actually rejected.
 - **TLS** — the embedded CA bundle, connect/read timeouts, and mDNS resolution are
-  documented in `.claude/rules/networking.md`.
+  commented in `net.cpp`; the evidence behind them is in
+  `docs/decisions/2026-06-03-wifi-http-transport-gotchas.md` and
+  `docs/decisions/2026-07-02-mdns-queryhost-not-hostbyname.md`.
 
 ## Boards & the HAL boundary
 
@@ -136,15 +138,17 @@ Hardware differences are handled two ways, **never by branching on *which* board
 (no `#ifdef BOARD_<name>` in shared code):
 
 - **Runtime** — `board_caps()` returns a `BoardCaps` descriptor the shared code
-  queries (e.g. the UI reads the second button only when `button_count >= 2`).
-- **Compile-time** — a `BOARD_HAS_*` capability macro (e.g. `BOARD_HAS_PSRAM`)
-  dead-strips code for peripherals a board lacks. It gates by *capability*, not
-  board identity, so shared files (`main.cpp`, `splash.cpp`) may use it too.
+  queries (e.g. `main.cpp`'s `loop()` reads the second button only when
+  `button_count >= 2`).
+- **Compile-time** — the `BOARD_HAS_PSRAM` build flag (`platformio.ini`, not
+  `board.h`) is the one capability macro shared code reads (`main.cpp`,
+  `splash.cpp`). It gates by *capability*, not board identity. `board.h`'s own
+  `BOARD_HAS_*` flags only describe the board.
 
 A board folder holds:
 
 - `board.h` — pins, I2C addresses, `BOARD_HAS_*` flags
-- `board_init.cpp` — pre-display bring-up (Wire + any reset-gating IO expander)
+- `board_init.cpp` — pre-display bring-up (Wire + any reset-gating IO expander or PMU rail)
 - `caps.cpp` — the `BoardCaps` instance
 - one `.cpp` per HAL — display, touch, input, power, imu
 
@@ -154,8 +158,8 @@ details:
 
 - The interface a port must implement, the bring-up order, and the capability-flag
   pattern: `docs/porting/`.
-- Per-board pins and I2C addresses: `.claude/rules/boards.md` (auto-loads when
-  editing `firmware/src/boards/**`).
+- Per-board pins and I2C addresses: `.claude/rules/boards.md` (applies to
+  `firmware/src/boards/**`).
 
 ## Providers
 
@@ -167,6 +171,7 @@ animation catalogs) loops over `PROVIDER_COUNT`. The parallel tables are:
 | Table / hook     | Lives in                 | Holds |
 |------------------|--------------------------|-------|
 | `PROVIDERS[]`    | `net.cpp`                | broker key + the `fetch_*()` that scrapes the provider API into `ProviderUsage` |
+| `s_cred[]`       | `net.cpp`                | the provider's token (+ account) buffers |
 | `UI_PROVIDERS[]` | `ui.cpp`                 | display name, logo, accent color, "absent" message, animation catalog |
 | broker key       | `daemon/token_broker.py` | where the host reads that provider's credentials |
 

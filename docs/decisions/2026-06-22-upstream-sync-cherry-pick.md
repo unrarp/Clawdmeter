@@ -14,10 +14,13 @@ API fetch + host token-broker; upstream is still BLE + host-daemon-polling. At t
 (upstream PR #51).
 
 ## Decision / Solution
-Sync by **selective cherry-pick of architecture-neutral commits only**. Each sync:
+Sync by **selective port of architecture-neutral commits only**. Each sync:
 `git fetch upstream` → `git log --oneline main..upstream/main` → triage each commit
-into *architecture-neutral firmware/HAL/display fix* (cherry-pick `-x`) vs
-*BLE/daemon — skip*. `git cherry main upstream/main` flags any already patch-applied.
+by subject into *architecture-neutral firmware/HAL/display fix* vs *BLE/daemon —
+skip*. Treat neutral commits as **designs to re-implement**, not patches — the board
+files and HAL headers have drifted on both sides, so few still cherry-pick cleanly
+(use `-x` when one does). Don't rely on `git cherry main upstream/main`: hand-adapted
+ports never match as patch-equivalent.
 
 ## Why
 Most upstream commits are BLE/daemon work (Windows bleak/WinRT daemon, BLE bond
@@ -45,4 +48,4 @@ panel is **SH8601** — `boards/waveshare_amoled_216_c6/display.cpp` instantiate
 `Arduino_SH8601`; any upstream pick that flips it to CO5300 contradicts the hardware.
 
 ## Related
-- User-level memory `upstream-sync-strategy.md` mirrors this for cross-session recall.
+- `docs/plans/upstream-sync-backlog.md` — per-sync ledger of open, applied, and N/A upstream commits.

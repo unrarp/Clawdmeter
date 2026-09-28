@@ -23,9 +23,10 @@ can't be derived from a 48px one — hence one file per size. They live in flash
 (`const`), cost zero RAM and zero CPU at render (straight blits), and look
 identical every boot. LVGL *can* rasterize at runtime (FreeType / TinyTTF, both
 disabled), collapsing all ~1.35 MB to two OTFs — but that needs a PSRAM glyph
-cache and per-glyph CPU. On the ESP32-S3 flash is abundant (firmware is ~20% of
-the 6.5 MB partition) while RAM/CPU are scarce, so for a 3-screen dashboard with
-a fixed set of sizes, paying flash for zero-cost glyphs is the right trade.
+cache and per-glyph CPU — and the C6 has no PSRAM at all. Flash is not free
+(builds use ~5.8 of the 6.5 MB app partition), but RAM/CPU are the scarcer
+resources, so for a 3-screen dashboard with a fixed set of sizes, paying flash
+for zero-cost glyphs is the right trade. Revisit if flash runs out first.
 
 ## Alternatives considered
 - **Runtime FreeType** — most capable, heaviest library + PSRAM cache; overkill.

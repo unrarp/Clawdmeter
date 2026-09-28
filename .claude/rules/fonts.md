@@ -8,8 +8,8 @@ paths:
 # Font rules
 
 - **`lv_font_conv` ≥1.5.3 `--format lvgl` output is already LVGL-9-compatible — don't
-  hand-patch it, and don't "fix" new files to match the older hand-patched
-  `font_styrene_*`/`font_tiempos_*` style.** 1.5.3 emits version-guarded structs that
+  hand-patch it, and don't "fix" new files to match the older hand-patched style
+  (e.g. `font_mono_32.c`).** 1.5.3 emits version-guarded structs that
   gate v9 fields correctly; both styles compile and render.
 
 - **Adding a size means generating a new `.c` — there is no runtime rasterizer.**

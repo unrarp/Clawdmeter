@@ -17,8 +17,9 @@ Per-board critical pins, I2C addresses, and bring-up order. Adding a board = new
   `docs/decisions/2026-06-03-axp-power-off-vs-deep-sleep.md`).
 - **Refresh button** (BOOT/GPIO0 unless noted): forces an immediate usage refresh via
   `net_request_refresh()`.
-- **Battery idle (where a battery is fitted):** panel dims after ~6 min idle,
-  auto-powers-off after ~12 min via `pmu.shutdown()` (`idle.cpp`).
+- **Battery idle:** panel dims after ~6 min idle and auto-powers-off after ~12 min
+  (`idle.cpp` → `power_hal_shutdown()`), skipped while USB power is present unless
+  `IDLE_POWEROFF_WHEN_CHARGING` (`idle_cfg.h`).
 - Below, each board lists only its **deltas** from the above.
 
 ## Build env and flash — confirm the board before acting
@@ -30,7 +31,7 @@ flashing; a mismatched driver failing to bring up the panel is not a safe probe.
 Correct flash: `pio run -d firmware -e waveshare_amoled_18 -t upload --upload-port /dev/ttyACM0`.
 
 **Identifying the connected board** (the two ESP32-S3 boards share identical
-`303a:1001` USB descriptors; the C6 uses HWCDC so may differ). Only the chip-MAC method
+`303a:1001` USB descriptors; whether the C6's differs is unverified). Only the chip-MAC method
 works *before* a correct flash; the other two confirm what's *already running*:
 - **Chip MAC** — `udevadm info -q property -n /dev/ttyACM0 | grep ID_USB_SERIAL_SHORT`
   returns the per-unit MAC, stable across reflashes and independent of flash state, so a
@@ -44,7 +45,7 @@ works *before* a correct flash; the other two confirm what's *already running*:
 ## HAL implementation foot-guns
 When editing a board's HAL or `main.cpp`'s `setup()` ordering:
 - **Touch reads are centralized in each board's `touch.cpp`** — `touch_hal_read()` runs
-  once per loop from `my_touch_cb` and owns the latched `touch_pressed/x/y`. Never call the
+  once per LVGL indev poll from `my_touch_cb` and owns the latched `touch_pressed/x/y`. Never call the
   underlying controller (`getPoint()` etc.) elsewhere — it's a full I2C transaction and
   concurrent callers consume each other's data.
 - **Touch axis swap/mirror is per-board** — applied in `touch_hal_init()`. The 2.16's
@@ -71,8 +72,9 @@ When editing a board's HAL or `main.cpp`'s `setup()` ordering:
   avoids vendoring the GPLv3 `Arduino_DriveBus`).
 - PMU: AXP2101 @ 0x34 (battery is an optional kit add-on; PMU + charging populated).
   IMU: QMI8658 @ 0x6B (init for I2C bus health; rotation disabled)
-- IO expander: **XCA9554 / PCA9554** @ 0x20 — gates LCD_RST, TP_RST, audio amp enable,
-  reads the PWR button. PWR is on EXIO4, active HIGH (polarity verified empirically, not
+- IO expander: **XCA9554 / PCA9554** @ 0x20 — gates LCD_RST, TP_RST, reads the PWR
+  button. **EXIO2 must stay HIGH** despite the schematic's amp-enable label — see
+  `IOX_PIN_PA_EN` in `board.h`. PWR is on EXIO4, active HIGH (polarity verified empirically, not
   from a schematic).
 - Orientation: **fixed at 0°** via the HAL, **not** a board-identity `#ifdef`:
   `BOARD_HAS_ROTATION 0` and `imu_hal_rotation_quadrant()` returns 0; the strip-remap
@@ -103,11 +105,5 @@ but a **single-core RISC-V ESP32-C6, no PSRAM, BLE 5.3 only**, and an **SH8601**
   `LV_USE_SNAPSHOT=0` and `screenshot` prints `SCREENSHOT_UNSUPPORTED`
   (a ~460 KB full-frame RGB565 buffer doesn't fit in C6 internal SRAM) — QA UI changes
   on the 2.16 or 1.8 instead.
-- **The splash bypasses LVGL here** (`SPLASH_DIRECT_DRAW`, gated on `!BOARD_HAS_PSRAM`):
-  it upscales each grid row into a small strip buffer and pushes each row's changed span
-  via `display_hal_draw_bitmap()`, because a full-panel canvas won't fit. Consequences:
-  the splash is invisible to any LVGL snapshot, and anything that makes LVGL repaint the
-  splash container erases the art until the next frame changes — which is why
-  `splash_show()` defers its repaint to the following `splash_tick()` (it must run after
-  `lv_timer_handler()` in `loop()`; don't reorder those). The PSRAM boards keep the
-  canvas path, so this whole class of bug is C6-only.
+- **Keep `splash_tick()` after `lv_timer_handler()` in `loop()`** — the C6's
+  direct-draw splash depends on it (see `.claude/rules/splash.md`).

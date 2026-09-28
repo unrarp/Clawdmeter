@@ -55,9 +55,9 @@ Track rate **per provider** and tier off the fastest-climbing one:
   it structurally cannot see a climbing non-max provider.
 
 ## Prevention
-- Host equivalence test (`g++` compile of `usage_rate.cpp` with stub
-  `Arduino.h`/`data.h`) pins the masking case: old max-collapse logic → group 0
-  (idle), new per-provider → group 3 (heavy).
+- No committed test pins the masking case; a one-off host `g++` check showed old
+  max-collapse → group 0 (idle), new per-provider → group 3 (heavy).
+  `firmware/test/` now has a host harness that could pin it.
 - Verified on hardware via serial capture: after a fresh flash and ~4-min
   warm-up, `usage rate: group 0 -> 2 -> 3` transitions fired while Claude climbed
   45 → 47%. The residual active⇄heavy oscillation is the quantization hovering at
