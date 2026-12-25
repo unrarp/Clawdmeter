@@ -80,6 +80,7 @@ launchctl unload "$PLIST_DEST" 2>/dev/null || true
 
 # Expand path placeholders (controlled values) with sed; inject the secret
 # separately via python so a BROKER_KEY containing & | \ can't corrupt the plist.
+# Pass it through the environment, not as an argument, which `ps` would show.
 sed \
     -e "s|__PYTHON_BIN__|$VENV_PYTHON|g" \
     -e "s|__DAEMON_PATH__|$DAEMON_SCRIPT|g" \

@@ -26,7 +26,6 @@ It doesn't poll providers or see usage data.
 - **On macOS the key comes from the installed plist, not `broker.env`.** Rerun
   `daemon/install-mac.sh` after changing it. Never write a secret into a plist with
   `sed`, which silently corrupts keys containing `&`, `|`, `\`, `<` or `>`.
-  → see `docs/decisions/2026-06-04-plist-secret-injection.md`
 - Files holding secrets stay mode 600 and out of git.
 
 Design rationale: `docs/plans/2026-06-04-token-broker-self-sufficient.md`.

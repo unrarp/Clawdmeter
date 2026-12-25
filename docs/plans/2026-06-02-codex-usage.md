@@ -13,7 +13,7 @@ tags: [codex, openai, usage, wham-usage, ble-wire, ui, animations]
 > replaced: there is no BLE, no wire JSON, and no daemon-side field mapping. The
 > device fetches `wham/usage` directly over TLS and maps it on-device. The
 > single-account "dynamic page hiding" design was also rejected in favour of a
-> static screen cycle (`docs/decisions/2026-06-02-static-screen-cycle.md`). Read
+> static screen cycle (`.claude/rules/ui.md`). Read
 > for the verified Codex API findings; take nothing else as current.
 
 # Plan: add Codex (ChatGPT-plan) usage alongside Claude

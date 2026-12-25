@@ -49,7 +49,6 @@ any new on-device mDNS dependency against real hardware with `mdns_spike`
 before relying on it (its README already documents this decision branch).
 
 ## Related
-- `docs/decisions/2026-06-03-wifi-http-transport-gotchas.md` — blocking/timeout
-  characteristics of the broker resolve call (still applies; now bounded by
-  `MDNS.queryHost()`'s default 2 s timeout instead of `hostByName()`'s ~10–15 s).
+- The query blocks for `MDNS.queryHost()`'s default 2 s timeout; `hostByName()` blocked for
+  about 10–15 s.
 - `.claude/rules/networking.md`
