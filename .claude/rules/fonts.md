@@ -7,18 +7,12 @@ paths:
 
 # Font rules
 
-- **`lv_font_conv` ≥1.5.3 `--format lvgl` output is already LVGL-9-compatible — don't
-  hand-patch it, and don't "fix" new files to match the older hand-patched style
-  (e.g. `font_mono_32.c`).** 1.5.3 emits version-guarded structs that
-  gate v9 fields correctly; both styles compile and render.
-
-- **Adding a size means generating a new `.c` — there is no runtime rasterizer.**
-  FreeType/TinyTTF are disabled, so you can't "just use 36px". Generate
-  `font_<face>_<size>.c`, add its `LV_FONT_DECLARE` to `firmware/src/fonts.h` (the
-  single inventory), and add the size to the README regen loop (both have drifted
-  before). → see `docs/decisions/2026-06-02-bitmap-fonts-vs-runtime-ttf.md`
-
-- **Bitmap fonts ship a fixed glyph set — a missing glyph renders as a silent tofu box
-  (□), no compile error.** Coverage is per generated file, so a glyph present at one
-  size may be absent at another. Prefer ASCII (`...`, `-`, `"`) over `…` `—` `–` `“”’`
-  `×` `•`, or screenshot to confirm. (Seen: `font_styrene_20` lacked `…` and `—`.)
+- **There is no runtime rasterizer, so every size is its own generated file.** To add
+  one, generate `font_<face>_<size>.c`, declare it in `firmware/src/fonts.h` and add the
+  size to the README's regeneration loop, which has drifted before.
+  → see `docs/decisions/2026-06-02-bitmap-fonts-vs-runtime-ttf.md`
+- **Don't hand-patch `lv_font_conv` output (1.5.3 or later) or restyle it to match older
+  files** such as `font_mono_32.c`. It already works with LVGL 9.
+- **A missing glyph renders as an empty box with no build error**, and coverage varies
+  by file. Use ASCII (`...`, `-`, `"`) rather than typographic characters, or confirm
+  with a screenshot.

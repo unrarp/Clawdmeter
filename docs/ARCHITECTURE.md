@@ -158,8 +158,8 @@ details:
 
 - The interface a port must implement, the bring-up order, and the capability-flag
   pattern: `docs/porting/`.
-- Per-board pins and I2C addresses: `.claude/rules/boards.md` (applies to
-  `firmware/src/boards/**`).
+- Per-board pins and I2C addresses: each board's `board.h`. Hardware traps:
+  `.claude/rules/boards.md`.
 
 ## Providers
 

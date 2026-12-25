@@ -8,17 +8,11 @@ paths:
 
 # UI rules
 
-- **Use a static screen cycle with a "No account" panel, not dynamic page-hiding.**
-  Keep the cycle fixed and render "No account" for an absent provider rather than
-  removing the page. `ui_update_provider` handles the absent state via
-  `ProviderUsage.present` (always `true` post-cutover, so that branch is latent).
-  Dynamic hiding needs four interacting state transitions; the static cycle deletes
-  them. → see `docs/decisions/2026-06-02-static-screen-cycle.md`
-
-- **Fixed-layout panels overflow silently — verify row count *and* text width on the
-  narrowest display before committing a layout change.** Elements sit at absolute
-  y-offsets with no scroll/reflow/wrap, so an extra row runs off-panel and an over-long
-  label clips mid-string, both without any assertion. The binding constraint is the
-  1.8″ / 368×448 (~6 rows). Before adding a row, drop or merge one; prefer a compact
-  label (`Claude: live`) over an appended qualifier (`Usage: live (claude)`, which
-  clipped at 368px). Always screenshot before/after (`screenshot.sh`).
+- **Keep the screen cycle fixed.** A provider without an account shows a "No account"
+  panel instead of losing its page; hiding pages needs several interacting state changes
+  that this avoids. That panel is currently unused, because `ProviderUsage.present` is
+  always true; re-auth problems show on the WiFi page. → see `docs/decisions/2026-06-02-static-screen-cycle.md`
+- **Layouts are fixed and overflow silently.** Positions are absolute, so an extra row
+  runs off the panel and a long label is clipped, with no error. The 1.8″ (368×448,
+  about 6 rows) is the limit: before adding a row, drop or merge one, prefer short labels
+  (`Claude: live`), and compare screenshots from that board.

@@ -1,7 +1,7 @@
 # Python tooling config. Ruff is the project's linter + formatter (the
 # "biome for Python"): one tool replacing black/flake8/isort/pyupgrade.
 # Run from the repo root: `.venv-dev/bin/ruff check .` and
-# `.venv-dev/bin/ruff format .`. See AGENTS.md "Dev tooling".
+# `.venv-dev/bin/ruff format .`. See AGENTS.md "Lint, format and test".
 [tool.ruff]
 line-length = 100
 target-version = "py310"

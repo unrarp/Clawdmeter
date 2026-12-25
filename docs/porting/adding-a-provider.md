@@ -14,9 +14,9 @@ If you find yourself special-casing a provider by index outside the
 tables, that's a smell; prefer a new table field.
 
 See also: the terse checklist in `firmware/src/data.h` (the enum comment),
-and the on-device API contracts in
-[`.claude/rules/networking.md`](../../.claude/rules/networking.md)
-("Device-side provider usage mapping").
+the comments above `fetch_claude()` and `fetch_codex()` in `net.cpp` for how each
+API is mapped, and the constraints in
+[`.claude/rules/networking.md`](../../.claude/rules/networking.md).
 
 ## What you need
 

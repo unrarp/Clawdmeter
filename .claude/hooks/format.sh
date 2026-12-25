@@ -2,7 +2,7 @@
 # Claude Code PostToolUse hook — auto-formats the just-edited file. Mirrors the
 # pattern in the sibling workspace projects (deals, wa-relay). Non-blocking:
 # every formatter is `|| true` so a format failure never fails the edit.
-# Tools live in .venv-dev (see AGENTS.md "Lint / format").
+# Tools live in .venv-dev (see AGENTS.md "Lint, format and test").
 set -uo pipefail
 fp=$(jq -r '.tool_input.file_path // ""')
 [[ -n "$fp" ]] || exit 0

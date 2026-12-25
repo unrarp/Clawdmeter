@@ -1,8 +1,9 @@
 # clang-tidy static-analysis config. Curated for embedded C++: bug-prone
 # patterns, performance, portability, and core static analysis. modernize-*/
 # readability-* are intentionally left off so the baseline stays quiet; enable
-# them incrementally. Needs a compile DB: `pio run -d firmware -t compiledb`
-# (writes firmware/compile_commands.json, gitignored). Then e.g.:
+# them incrementally. Needs a compile DB (writes firmware/compile_commands.json,
+# gitignored), then run per file:
+#   pio run -d firmware -e waveshare_amoled_18 -t compiledb
 #   .venv-dev/bin/clang-tidy -p firmware firmware/src/ui.cpp
 # High-signal checks only. The broad misc-*/modernize-*/readability-* families
 # are dominated by stylistic nags that don't fit this embedded C-style code

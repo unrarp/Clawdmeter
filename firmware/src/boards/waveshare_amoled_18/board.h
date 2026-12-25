@@ -49,7 +49,7 @@
 // here, drive that and leave EXIO2 alone. (Bisected upstream on real hardware:
 // HermannBjorgvin/Clawdmeter@debf6f5.)
 #define IOX_PIN_PA_EN   2
-#define IOX_PIN_PWR_BTN 4  // EXIO4 → PWR button input, active HIGH
+#define IOX_PIN_PWR_BTN 4  // EXIO4 → PWR button input, active HIGH (found by testing)
 
 // ---- Buttons ----
 #define BTN_BACK_GPIO 0  // BOOT — primary, forces a usage refresh

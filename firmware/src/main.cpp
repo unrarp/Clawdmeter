@@ -232,7 +232,7 @@ struct EdgeButton {
 };
 
 void loop() {
-    lv_timer_handler();
+    lv_timer_handler();  // must run before splash_tick(): see splash_show()
     ui_tick_anim();
     net_tick();
     power_hal_tick();
