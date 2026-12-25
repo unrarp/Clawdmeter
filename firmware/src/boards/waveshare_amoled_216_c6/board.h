@@ -3,8 +3,8 @@
 // Waveshare ESP32-C6-Touch-AMOLED-2.16.
 //
 // Despite the matching "2.16" model number, this board is hardware-
-// distinct from the S3 AMOLED-2.16: it uses an SH8601 panel (same driver
-// family as the AMOLED-1.8), a CST9217 touch controller, and the C6 SoC's
+// distinct from the S3 AMOLED-2.16: it has a different panel reset
+// (see below), a CST9217 touch controller, and the C6 SoC's
 // own GPIO map. There is no PSRAM. AXP2101 PMU and QMI8658 IMU carry over.
 //
 // Pin assignments verified against the official Waveshare XiaoZhi BSP at
@@ -16,7 +16,7 @@
 #define LCD_WIDTH  480
 #define LCD_HEIGHT 480
 
-// ---- QSPI display pins (SH8601) ----
+// ---- QSPI display pins (CO5300 per Waveshare; see display.cpp) ----
 #define LCD_CS    15
 #define LCD_SCLK  0
 #define LCD_SDIO0 1

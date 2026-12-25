@@ -23,9 +23,10 @@ probe.
 
 ## Traps
 
-- **Similar names hide different hardware.** The C6 2.16 has an SH8601 panel, not the
-  S3 2.16's CO5300. The 1.8 ships in two revisions, SH8601 or CO5300, detected at boot
-  (`board_rev.h`).
+- **A driver class doesn't identify the panel.** The C6 2.16 runs on `Arduino_SH8601` plus
+  extra register writes, but Waveshare specifies a CO5300. Check the vendor's spec before
+  relying on a chip name in our code.
+- **The 1.8 ships in two revisions**, SH8601 or CO5300, detected at boot (`board_rev.h`).
 - **Panel reset isn't always a GPIO, and a missed reset is silent.** On the 1.8 an IO
   expander holds the display and touch in reset; on the C6, reset is the PMU's
   `ALDO3` rail, which must be pulsed. Both happen in `board_init()`, which must run

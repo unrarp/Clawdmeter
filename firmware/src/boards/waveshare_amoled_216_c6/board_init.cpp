@@ -4,7 +4,7 @@
 
 #include "board.h"
 
-// On this C6 board the SH8601 LCD + CST9217 touch are powered from the
+// On this C6 board the LCD + CST9217 touch are powered from the
 // AXP2101's ALDO rails, not directly from 3V3. The display init must run
 // AFTER the rails are up, so we bring the PMU up here in board_init()
 // (before display_hal_init) instead of in power_hal_init() which runs
@@ -35,10 +35,10 @@ extern "C" void board_init(void) {
     board_pmu.enableALDO2();
     board_pmu.enableALDO4();
 
-    // ALDO3 doubles as the LCD reset line on this board (the SH8601's RST
+    // ALDO3 doubles as the LCD reset line on this board (the panel's RST
     // pin isn't wired to a MCU GPIO). The Waveshare BSP pulses it
     // HIGH → LOW → HIGH with 100 ms holds to issue a proper reset before
-    // the panel sees its first SPI command. Without this pulse the SH8601
+    // the panel sees its first SPI command. Without this pulse the panel
     // stays in an indeterminate state and the screen is black even though
     // QSPI init and brightness writes succeed.
     board_pmu.enableALDO3();

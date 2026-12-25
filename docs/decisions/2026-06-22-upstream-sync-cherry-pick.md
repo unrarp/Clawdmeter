@@ -42,10 +42,11 @@ Before applying a "looks neutral" commit, check it isn't BLE-infra in disguise: 
 `98a513a` (PWR long-press/release edges) exists only to drive the BLE hold-to-pair
 gesture and collides with this fork's `power_hal_shutdown` on the same button. Prefer
 **additive** picks (new code path, default unchanged) over **non-additive** ones that
-replace working drivers — the latter (e.g. C6 `9375bd6`, SH8601→CO5300 + orientation
-flip) can dark-screen a board you can't easily verify (the C6 can't screenshot). The C6
-panel is **SH8601** — `boards/waveshare_amoled_216_c6/display.cpp` instantiates
-`Arduino_SH8601`; any upstream pick that flips it to CO5300 contradicts the hardware.
+replace working drivers: a bad one can dark-screen a board you can't easily verify (the C6
+can't take screenshots). Judge such a pick on the vendor's spec and hardware reports, not on
+what our code instantiates. For example, `9375bd6` moves the C6 from the SH8601 driver to
+CO5300. Waveshare's spec says CO5300, so the driver change is right, but that commit also
+turned the picture sideways; `4485398` restored the orientation, confirmed on hardware.
 
 ## Related
 - `docs/plans/upstream-sync-backlog.md` — per-sync ledger of open, applied, and N/A upstream commits.

@@ -16,7 +16,7 @@ Update this file at the end of each sync.
 ## Held for user decision
 
 - `9375bd6` — C6 SH8601→CO5300 driver swap. Non-additive, flips orientation to
-  USB-on-side, unverifiable (the C6 can't screenshot); the C6 panel is SH8601.
+  USB-on-side, unverifiable (the C6 can't screenshot); Waveshare specifies a CO5300; needs `4485398` for the orientation.
 
 ## Applied
 

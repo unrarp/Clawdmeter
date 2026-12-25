@@ -4,8 +4,9 @@
 #include "../../hal/display_hal.h"
 #include "board.h"
 
-// C6 AMOLED-2.16 uses an SH8601 panel — same driver family as the
-// AMOLED-1.8 port. LCD reset is not wired to any MCU GPIO; the SH8601
+// Waveshare specifies a CO5300 panel. This port drives it with the
+// Arduino_SH8601 class, which works only with the extra registers in
+// send_vendor_init(). LCD reset is not wired to any MCU GPIO; the panel
 // boots from its internal POR. Rotation is disabled (no PSRAM headroom
 // for the strip buffer).
 
