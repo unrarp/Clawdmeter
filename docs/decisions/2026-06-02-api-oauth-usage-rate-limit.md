@@ -46,6 +46,8 @@ loop storm the endpoint — the "5-second storm" that caused the upstream revert
   ceiling — cumulative-history problem, not burst.
 - **`POST /v1/messages` header-scrape (current approach):** generous limits, but
   burns one token per poll and yields only Unix reset timestamps (no ISO-8601).
+  Upstream also reports that any message starts a 5-hour window when none is running, so
+  polling every minute may start windows while the user is idle (not confirmed here).
 
 ## Prevention
 
