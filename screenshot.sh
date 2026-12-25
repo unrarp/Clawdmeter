@@ -38,13 +38,20 @@ port.write(b"screenshot\n")
 port.flush()
 
 while True:
-    line = port.readline().decode("utf-8", errors="replace").strip()
+    raw = port.readline()
+    if not raw:
+        print("Timeout: no response from device", file=sys.stderr)
+        sys.exit(1)
+    line = raw.decode("utf-8", errors="replace").strip()
     if line.startswith("SCREENSHOT_START"):
         parts = line.split()
         w, h, raw_size = int(parts[1]), int(parts[2]), int(parts[3])
         break
     if line == "SCREENSHOT_ERR":
         print("Device reported screenshot error", file=sys.stderr)
+        sys.exit(1)
+    if line == "SCREENSHOT_UNSUPPORTED":
+        print("This board can't take screenshots (no PSRAM)", file=sys.stderr)
         sys.exit(1)
 
 data = b""
@@ -75,13 +82,10 @@ if [ $? -ne 0 ]; then
 fi
 
 DIMS=$(cat "$TMPDIMS")
-ffmpeg -y -f rawvideo -pixel_format rgb565le -video_size "$DIMS" \
-    -i "$TMPRAW" -update 1 -frames:v 1 "$OUTPUT" 2>/dev/null || true
-
-
-if [ -f "$OUTPUT" ]; then
-    echo "Saved: $OUTPUT ($DIMS)"
-else
-    echo "Error: conversion failed"
+if ! ffmpeg -y -loglevel error -f rawvideo -pixel_format rgb565le -video_size "$DIMS" \
+    -i "$TMPRAW" -update 1 -frames:v 1 "$OUTPUT"; then
+    echo "Error: ffmpeg conversion failed; $OUTPUT was not updated"
     exit 1
 fi
+
+echo "Saved: $OUTPUT ($DIMS)"

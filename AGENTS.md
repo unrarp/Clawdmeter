@@ -20,8 +20,8 @@ board it runs on.
   `./screenshot.sh out.png [port]` captures the running device's screen; read the
   PNG. The device boots to the splash and waits for a tap or button, so temporarily
   change `ui_show_screen(SCREEN_SPLASH)` in `main.cpp` to the screen you're editing
-  (`SCREEN_PROVIDER_BASE + n` or `SCREEN_WIFI`), and change it back when done. If
-  `ffmpeg` is missing or fails, the script can report an old PNG as `Saved:`.
+  (`SCREEN_PROVIDER_BASE + n` or `SCREEN_WIFI`), and change it back when done.
+  The script needs `ffmpeg`.
 - **Never merge or rebase from upstream** (`HermannBjorgvin/Clawdmeter`). The fork
   has diverged; port selected changes as described in
   [`docs/decisions/2026-06-22-upstream-sync-cherry-pick.md`](docs/decisions/2026-06-22-upstream-sync-cherry-pick.md).
